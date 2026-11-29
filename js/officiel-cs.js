@@ -134,7 +134,7 @@ export async function migrerOfficiel() {
   if (!(await db.count('schools'))) return null;   // l'installation se termine d'abord (écoles de départ)
   const r = { maj: 0, ...(await mettreAJourV1(O)), ...(await zonesCorrigees(O)), ...(await upsReorganisees(O)) };
   Object.assign(r, await appliquer({ force: false }));
-  Object.assign(r, await directeursMisAJour(O), await personnelMisAJour(O));
+  Object.assign(r, await directeursMisAJour(O), await personnelMisAJour(O), await contactsMisAJour(O));
   await recalculerMembres(O);
   await db.setting(cle, { date: nowISO(), ...r });
   return r;
@@ -214,6 +214,18 @@ async function directeursMisAJour(O) {
   }
   if (maj.length) await db.putMany('schools', maj);
   return maj.length ? { directeurs: maj.length } : {};
+}
+
+/** Contacts (liste des directeurs 2026-2027 et fichier du personnel 2026) : officiel.ecoles[id].contact et officiel.personnel[].telephone.
+    Seules les cases VIDES sont remplies : un numéro saisi à la main est toujours gardé. */
+async function contactsMisAJour(O) {
+  const ms = [], mp = [];
+  for (const s of await db.all('schools')) { const c = (O.ecoles[s.id] || {}).contact; if (!vide(c) && vide(s.contact)) ms.push({ ...s, contact: c }); }
+  const tel = new Map((O.personnel || []).filter(p => !vide(p.telephone)).map(p => [p.id, p.telephone]));
+  for (const p of await db.all('personnel')) { const t = tel.get(p.id); if (t && vide(p.telephone)) mp.push({ ...p, telephone: t }); }
+  if (ms.length) await db.putMany('schools', ms);
+  if (mp.length) await db.putMany('personnel', mp);
+  return ms.length || mp.length ? { contactsEcoles: ms.length, telephonesAgents: mp.length } : {};
 }
 
 /** Personnel affecté (fichier du personnel de la CS 2026) : officiel.personnel = [{ id, schoolId, … }] ; officiel.personnelAvant[id] = école du jeu précédent.

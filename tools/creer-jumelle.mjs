@@ -12,7 +12,7 @@ const [id, dest] = process.argv.slice(2);
 if (!id || !dest) { console.error('Usage : node tools/creer-jumelle.mjs <id> <dossier>'); process.exit(1); }
 const root = fileURLToPath(new URL('..', import.meta.url)), J = join(root, 'tools', 'jumelles', id);
 const V = JSON.parse(readFileSync(join(J, 'variante.json'), 'utf8'));
-const SKIP = new Set(['.git', 'sw-assets.json', 'dosp']);   // dosp/ : application jumelle publiée dans ce dépôt
+const SKIP = new Set(['.git', 'sw-assets.json', 'dosp', 'dosp-pobe']);   // dosp/ : application jumelle publiée dans ce dépôt
 // on vide la destination (sauf .git) pour retirer les fichiers supprimés de l'application principale
 if (existsSync(dest)) for (const n of readdirSync(dest)) if (n !== '.git') rmSync(join(dest, n), { recursive: true, force: true });
 (function copy(src, dst) {
@@ -42,6 +42,9 @@ if (V.seed) {
     writeFileSync(join(dest, V.seed), JSON.stringify(S, null, 1));
   } else copyFileSync(join(J, 'seed.json'), join(dest, V.seed));
 }
+// fichiers et documents propres à une jumelle (ex. note de service de la CS Pobè dans la DOSP de Pobè)
+if (existsSync(join(J, 'fichiers'))) (function cp(s, d) { mkdirSync(d, { recursive: true }); for (const n of readdirSync(s)) { const a = join(s, n), b = join(d, n); statSync(a).isDirectory() ? cp(a, b) : copyFileSync(a, b); } })(join(J, 'fichiers'), dest);
+if (V.documentsAjoutes) { const f = join(dest, 'data', 'documents.json'), D = JSON.parse(readFileSync(f, 'utf8')); for (const x of V.documentsAjoutes) if (!D.documents.some(y => y.id === x.id)) D.documents.push(x); writeFileSync(f, JSON.stringify(D, null, 1)); }
 // application intégrée dans une autre (ex. ÉduGestion Pro) : pas d'outils ni d'atelier de publication à embarquer
 if (V.integre || V.sansOutils) for (const n of ['tools', '.github', 'README.md', 'DEPLOIEMENT.md', '.nojekyll', 'CNAME']) rmSync(join(dest, n), { recursive: true, force: true });
 if (existsSync(join(J, 'README.md'))) copyFileSync(join(J, 'README.md'), join(dest, 'README.md'));

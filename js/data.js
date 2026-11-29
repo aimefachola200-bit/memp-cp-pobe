@@ -64,7 +64,7 @@ async function seedIfEmpty0() {
       await mk('admin', 'admin123', { role: 'ADMIN', nom: 'ADMINISTRATEUR', prenoms: '' }),
       await mk('cp', 'cp123', { role: 'CP', nom: 'CONSEILLER PÉDAGOGIQUE', prenoms: '', codeCp: 'CP-0001', departement: 'ZOU', codeCs: 'CS118', nomCs: 'ZOGBODOMEY', numZone: '1', codeZone: 'CS118-ZP01' }),
       await mk('ccs', 'ccs123', { role: 'CCS', nom: 'CHEF DE CIRCONSCRIPTION', prenoms: '', departement: 'ZOU', codeCs: 'CS118', nomCs: 'ZOGBODOMEY' }),
-      ...(VARIANT.profil === 'dosp' ? [await mk('dosp', 'dosp123', { role: 'DOSP', nom: 'CHEF DE LA DOSP', prenoms: '', departement: 'PLATEAU', codeCs: 'CSPOBE', nomCs: 'POBE' })] : []),
+      ...(VARIANT.profil === 'dosp' ? [await mk('dosp', 'dosp123', { role: 'DOSP', nom: 'CHEF DE LA DOSP', prenoms: '', departement: 'ZOU', codeCs: 'CS118', nomCs: 'ZOGBODOMEY' })] : []),
     ]);
   }
   // comptes de départ des versions précédentes : noms de personnes fictives remplacés par la fonction (une fois)
