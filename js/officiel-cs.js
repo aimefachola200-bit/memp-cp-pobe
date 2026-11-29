@@ -134,7 +134,7 @@ export async function migrerOfficiel() {
   if (!(await db.count('schools'))) return null;   // l'installation se termine d'abord (écoles de départ)
   const r = { maj: 0, ...(await mettreAJourV1(O)), ...(await zonesCorrigees(O)), ...(await upsReorganisees(O)) };
   Object.assign(r, await appliquer({ force: false }));
-  Object.assign(r, await directeursMisAJour(O), await personnelMisAJour(O), await contactsMisAJour(O));
+  Object.assign(r, await directeursRemplaces(O), await directeursMisAJour(O), await personnelMisAJour(O), await contactsMisAJour(O));
   await recalculerMembres(O);
   await db.setting(cle, { date: nowISO(), ...r });
   return r;
@@ -214,6 +214,30 @@ async function directeursMisAJour(O) {
   }
   if (maj.length) await db.putMany('schools', maj);
   return maj.length ? { directeurs: maj.length } : {};
+}
+
+/** Directeurs remplacés (cahier de contrôle de la DDEMP) : officiel.directeursRemplaces = { ecoles: { id: { directeur, contact } }, ids: [personnel], retire: [personnel] }.
+    Contrairement aux autres blocs, cette mise à jour REMPLACE le directeur et son numéro (retraites, mutations) : l'ancien directeur est retiré du personnel,
+    le nouveau est ajouté ou, s'il y figurait déjà (adjoint, autre école), mis à jour : aucun doublon. Les autres champs saisis sont gardés. */
+async function directeursRemplaces(O) {
+  const R = O.directeursRemplaces; if (!R) return {};
+  const ms = [];
+  for (const s of await db.all('schools')) {
+    const n = (R.ecoles || {})[s.id]; if (!n) continue;
+    if ((s.directeur || '') !== n.directeur || (s.contact || '') !== (n.contact || '')) ms.push({ ...s, directeur: n.directeur, contact: n.contact });
+  }
+  if (ms.length) await db.putMany('schools', ms);
+  const exist = new Map((await db.all('personnel')).map(p => [p.id, p]));
+  const ret = (R.retire || []).filter(id => exist.has(id));
+  if (ret.length) await db.delMany('personnel', ret);
+  const nouv = new Map((O.personnel || []).map(p => [p.id, p])), mp = [];
+  for (const id of R.ids || []) {
+    const n = nouv.get(id); if (!n) continue;
+    const p = exist.get(id), plein = Object.fromEntries(Object.entries(n).filter(([, v]) => !vide(v)));
+    mp.push(p ? { ...p, ...plein } : { ...n, created: nowISO() });
+  }
+  if (mp.length) await db.putMany('personnel', mp);
+  return ms.length || ret.length || mp.length ? { directeursRemplaces: ms.length, anciensDirecteursRetires: ret.length, personnelDirecteurs: mp.length } : {};
 }
 
 /** Contacts (liste des directeurs 2026-2027 et fichier du personnel 2026) : officiel.ecoles[id].contact et officiel.personnel[].telephone.
