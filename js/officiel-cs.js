@@ -134,7 +134,7 @@ export async function migrerOfficiel() {
   if (!(await db.count('schools'))) return null;   // l'installation se termine d'abord (écoles de départ)
   const r = { maj: 0, ...(await mettreAJourV1(O)), ...(await zonesCorrigees(O)), ...(await upsReorganisees(O)) };
   Object.assign(r, await appliquer({ force: false }));
-  Object.assign(r, await directeursRemplaces(O), await directeursMisAJour(O), await personnelMisAJour(O), await contactsMisAJour(O));
+  Object.assign(r, await directeursRemplaces(O), await directeursMisAJour(O), await personnelMisAJour(O), await contactsMisAJour(O), await personnelRectifie(O));
   await recalculerMembres(O);
   await db.setting(cle, { date: nowISO(), ...r });
   return r;
@@ -256,16 +256,63 @@ async function contactsMisAJour(O) {
     Un agent absent est ajouté ; un agent encore dans l'école que le jeu précédent lui donnait est muté ; une affectation modifiée à la main est gardée. */
 async function personnelMisAJour(O) {
   if (!Array.isArray(O.personnel) || !O.personnel.length) return {};
-  const exist = new Map((await db.all('personnel')).map(p => [p.id, p])), maj = [];
+  const tous = await db.all('personnel'), exist = new Map(tous.map(p => [p.id, p])), maj = [];
+  const parEcole = new Map(); for (const p of tous) { const k = p.schoolId || ''; (parEcole.get(k) || parEcole.set(k, []).get(k)).push(toks(p.nom, p.prenoms)); }
+  const dejaLa = (n) => { const t = toks(n.nom, n.prenoms); return (parEcole.get(n.schoolId || '') || []).some(x => memePersonne(x, t)); };
   let neufs = 0, mutes = 0;
   for (const n of O.personnel) {
     const p = exist.get(n.id);
-    if (!p) { maj.push({ ...n, created: nowISO() }); neufs++; continue; }
+    if (!p) { if (dejaLa(n)) continue; maj.push({ ...n, created: nowISO() }); neufs++; continue; }   // v9 : jamais deux fiches pour la même personne dans une école
     if ((p.schoolId || '') !== ((O.personnelAvant || {})[n.id] || '') || (p.schoolId || '') === (n.schoolId || '')) continue;
     maj.push({ ...p, schoolId: n.schoolId, ecole: n.ecole, codeZone: n.codeZone, numZone: n.numZone, arrondissement: n.arrondissement, fonction: n.fonction, statut: n.statut, grade: n.grade, corps: n.corps }); mutes++;
   }
   if (maj.length) await db.putMany('personnel', maj);
   return neufs || mutes ? { agentsAjoutes: neufs, agentsMutes: mutes } : {};
+}
+
+/** Noms comparés par mots (ordre et accents ignorés, « EPSE » ignoré) : même personne si au moins 2 mots communs et 80 % du plus court. */
+const toks = (nom, pre) => new Set(String((nom || '') + ' ' + (pre || '')).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+  .replace(/[^A-Z0-9]+/g, ' ').trim().split(' ').filter(x => x && x !== 'EPSE' && x !== 'EPOUSE'));
+const memePersonne = (a, b) => { const i = [...a].filter(x => b.has(x)).length; return i >= 2 && i >= 0.8 * Math.min(a.size, b.size); };
+
+/** Rectification du personnel (v9) — cahier de contrôle de la DDEMP : une personne = une seule fiche, à son poste actuel.
+    - le directeur du cahier garde la fiche de SON école ; ses fiches ailleurs (ancien poste, doublon) sont fusionnées puis supprimées ;
+    - dans une école du cahier, tout autre « Directeur / directrice » (retraite, mutation) est retiré du personnel ;
+    - deux fiches de la même personne dans une même école sont fusionnées (la plus complète est gardée, les cases vides sont remplies).
+    Les autres champs saisis (matricule, dates, notes…) sont gardés. */
+async function personnelRectifie(O) {
+  const R = O.directeursRemplaces; if (!R || !R.ecoles) return {};
+  const tous = await db.all('personnel'); if (!tous.length) return {};
+  const supp = new Set(), maj = new Map();
+  const nouv = new Map((O.personnel || []).map(p => [p.id, p]));
+  const fusion = (garde, autre) => { const g = { ...(maj.get(garde.id) || garde) }; for (const [k, v] of Object.entries(autre)) if (vide(g[k]) && !vide(v) && k !== 'id') g[k] = v; maj.set(garde.id, g); supp.add(autre.id); };
+  const score = (p) => (nouv.has(p.id) ? 1000 : 0) + Object.values(p).filter(v => !vide(v)).length;
+  // 1) directeurs du cahier : une seule fiche, dans leur école
+  for (const [sid, n] of Object.entries(R.ecoles)) {
+    if (vide(n.directeur)) continue;
+    const t = toks(n.directeur, ''), mm = tous.filter(p => !supp.has(p.id) && memePersonne(t, toks(p.nom, p.prenoms)));
+    if (mm.length < 2) continue;
+    const ici = mm.filter(p => p.schoolId === sid).sort((a, b) => score(b) - score(a));
+    const garde = ici[0] || mm.sort((a, b) => score(b) - score(a))[0];
+    for (const p of mm) if (p !== garde) fusion(garde, p);
+  }
+  // 2) anciens directeurs : dans une école du cahier, seul le directeur du cahier reste « Directeur »
+  for (const p of tous) {
+    if (supp.has(p.id) || !/^direct/i.test(p.fonction || '')) continue;
+    const n = R.ecoles[p.schoolId]; if (!n || vide(n.directeur)) continue;
+    if (!memePersonne(toks(n.directeur, ''), toks(p.nom, p.prenoms))) supp.add(p.id);
+  }
+  // 3) doublons dans une même école
+  const vus = new Map();
+  for (const p of tous.filter(x => !supp.has(x.id)).sort((a, b) => score(b) - score(a))) {
+    const k = p.schoolId || '', t = toks(p.nom, p.prenoms), liste = vus.get(k) || vus.set(k, []).get(k);
+    const d = liste.find(x => memePersonne(x.t, t));
+    if (d) fusion(d.p, p); else liste.push({ p, t });
+  }
+  const aMaj = [...maj.entries()].filter(([id]) => !supp.has(id)).map(([, v]) => v);
+  if (aMaj.length) await db.putMany('personnel', aMaj);
+  if (supp.size) await db.delMany('personnel', [...supp]);
+  return supp.size || aMaj.length ? { personnelDoublonsSupprimes: supp.size, personnelFusionnes: aMaj.length } : {};
 }
 
 /** Zones corrigées d'une version du bloc officiel à l'autre (officiel.zonesAvant = { vN: { id: { codeZone, numZone } } }) :
