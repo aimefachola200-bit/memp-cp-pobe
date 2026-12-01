@@ -299,7 +299,8 @@ async function personnelRectifie(O) {
   // 2) anciens directeurs : dans une école du cahier, seul le directeur du cahier reste « Directeur »
   for (const p of tous) {
     if (supp.has(p.id) || !/^direct/i.test(p.fonction || '')) continue;
-    const n = R.ecoles[p.schoolId]; if (!n || vide(n.directeur)) continue;
+    const n = R.ecoles[p.schoolId]; if (!n) continue;
+    if (vide(n.directeur)) { if (n.vider) supp.add(p.id); continue; }   // école sans directeur dans la liste : l'ancien directeur est retiré
     if (!memePersonne(toks(n.directeur, ''), toks(p.nom, p.prenoms))) supp.add(p.id);
   }
   // 3) doublons dans une même école
