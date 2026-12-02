@@ -32,6 +32,7 @@ c = c.replace(/export const VARIANT = \{[\s\S]*?\n\};/, bloc).replace(/name: 'Ap
 writeFileSync(cfg, c);
 const man = join(dest, 'manifest.webmanifest'), m = JSON.parse(readFileSync(man, 'utf8'));
 Object.assign(m, { name: V.nom, short_name: V.nomCourt, description: `${V.titre} — ` + m.description });
+if (V.couleur) { m.theme_color = V.couleur; const ix = join(dest, 'index.html'); if (existsSync(ix)) writeFileSync(ix, readFileSync(ix, 'utf8').replace(/(<meta name="theme-color" content=")[^"]*/, '$1' + V.couleur)); }   // couleur propre à la jumelle
 writeFileSync(man, JSON.stringify(m, null, 2));
 if (V.seed) {
   mkdirSync(join(dest, 'data'), { recursive: true });

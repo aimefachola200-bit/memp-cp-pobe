@@ -134,7 +134,7 @@ export async function migrerOfficiel() {
   if (!(await db.count('schools'))) return null;   // l'installation se termine d'abord (écoles de départ)
   const r = { maj: 0, ...(await mettreAJourV1(O)), ...(await zonesCorrigees(O)), ...(await upsReorganisees(O)) };
   Object.assign(r, await appliquer({ force: false }));
-  Object.assign(r, await directeursRemplaces(O), await directeursMisAJour(O), await personnelMisAJour(O), await contactsMisAJour(O), await personnelRectifie(O));
+  Object.assign(r, await ecolesManquantes(O), await directeursRemplaces(O), await directeursMisAJour(O), await personnelMisAJour(O), await contactsMisAJour(O), await personnelRectifie(O));
   await recalculerMembres(O);
   await db.setting(cle, { date: nowISO(), ...r });
   return r;
@@ -201,6 +201,16 @@ async function upsReorganisees(O) {
     if (gardees.length !== liste.length) await enregistrerUps(z, gardees);
   }
   return { upsReorganisees: maj.length, upsRetirees: retirees };
+}
+
+/** Écoles de la liste officielle absentes de l'installation (jeu de départ plus ancien) : ajoutées avec leur zone, UP, directeur et contact.
+    Une école déjà là (même identifiant, ou même nom dans le même arrondissement) n'est jamais touchée. */
+async function ecolesManquantes(O) {
+  const liste = O.schools || []; if (!liste.length) return {};
+  const exist = await db.all('schools'), ids = new Set(exist.map(s => s.id)), cles = new Set(exist.map(s => norm(s.nom || '') + '|' + norm(s.arrondissement || '')));
+  const neuves = liste.filter(s => !ids.has(s.id) && !cles.has(norm(s.nom || '') + '|' + norm(s.arrondissement || ''))).map(s => ({ ...s, created: nowISO() }));
+  if (neuves.length) await db.putMany('schools', neuves);
+  return neuves.length ? { ecolesAjoutees: neuves.length } : {};
 }
 
 /** Directeurs 2026-2027 (liste des directeurs de la CS) : officiel.ecoles[id].directeur ; officiel.directeursAvant[id] = directeur du jeu de départ précédent.

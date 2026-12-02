@@ -2,7 +2,7 @@
    Conception : Maître Aimé FACHOLA — Tél. +229 01 96 51 03 33 */
 import { h, uid, nowISO, toast, modal, confirmBox, pickFile, readAsText, download, sha256, checkPassword, hashPassword, fmtDateTime, clean, bytesToB64, fetchBytes, today, $ } from './util.js';
 import { db } from './db.js';
-import { APP, CREDIT } from './config.js';
+import { APP, CREDIT, VARIANT } from './config.js';
 import { dataTable, formDialog, fieldEl } from './ui.js';
 import { scoped, inScope, addLog, session, ROLES, ficheOf } from './data.js';
 import { getIdentity, saveIdentity, makeCachet, cachetParDefaut, signaturePad, canonical, ficheHash, reportHash, bilanHash } from './sign.js';
@@ -166,6 +166,35 @@ async function utilisateurs(ctx) {
     { label: '\uE005 Supprimer', onClick: async () => { const s = sel(); if (!s) return; if (s.id === me.id) return toast('Vous ne pouvez pas supprimer votre propre compte.', 'err'); if (await confirmBox(`Supprimer le compte « ${s.username} » ?`, 'Supprimer', true)) { await db.del('users', s.id); reload(); } } }]);
 }
 
+/* DOSP nationale : choix de la circonscription de travail parmi les 118 circonscriptions du Bénin (départements et noms du référentiel national) */
+let _listeCs = null;
+async function listeCs() {
+  if (_listeCs) return _listeCs;
+  const j = await (await fetch('data/referentiel_ecoles.json')).json();
+  const sans = (t) => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+  const dep = j.cs.map(() => ({}));
+  j.d.forEach(d => d[1].forEach(c => c[1].forEach(a => a[1].forEach(e => { if (e[3] >= 0 && dep[e[3]]) dep[e[3]][d[0]] = (dep[e[3]][d[0]] || 0) + 1; }))));
+  _listeCs = j.cs.map((nom, i) => { const d = Object.entries(dep[i]).sort((x, y) => y[1] - x[1])[0]; return { nom, code: 'CS' + sans(nom).replace(/[^A-Z0-9]/g, ''), dep: d ? sans(d[0]) : '' }; })
+    .sort((a, b) => a.dep.localeCompare(b.dep) || a.nom.localeCompare(b.nom));
+  return _listeCs;
+}
+function carteCirconscription(u) {
+  if (VARIANT.id !== 'dosp' || !['DOSP', 'CCS'].includes(u.role)) return null;
+  const actuelle = h('b', u.nomCs ? `${u.nomCs} (${u.departement || '—'})` : 'non choisie');
+  return h('div', { class: 'card' }, h('h3', '\uE01E Circonscription de travail'),
+    h('p', 'Circonscription scolaire actuellement suivie : ', actuelle, '. Vous pouvez choisir n’importe laquelle des 118 circonscriptions du Bénin : les écoles, fiches et rapports affichés sont ceux de la circonscription choisie.'),
+    h('button', { class: 'btn primary', onclick: async () => {
+      const L = await listeCs();
+      const v = await formDialog({ title: 'Choisir la circonscription de travail', fields: [{ k: 'cs', l: 'Circonscription scolaire (département — circonscription)', t: 'select', options: L.map(c => ({ v: c.code, l: c.dep + ' — ' + c.nom })), req: true }], values: { cs: u.codeCs || '' },
+        validate: async (x) => {
+          const c = L.find(z => z.code === x.cs); if (!c) return 'Choisissez une circonscription.';
+          const rec = await db.get('users', u.id); if (!rec) return 'Compte introuvable.';
+          await db.put('users', { ...rec, codeCs: c.code, nomCs: c.nom, departement: c.dep }); Object.assign(u, { codeCs: c.code, nomCs: c.nom, departement: c.dep }); return null;
+        } });
+      if (v) { toast('Circonscription de travail : ' + u.nomCs + '.'); setTimeout(() => location.reload(), 500); }
+    } }, 'Changer de circonscription'));
+}
+
 /* ================= Paramètres & à propos ================= */
 async function parametres(ctx) {
   const u = ctx.user; ctx.title('Paramètres & à propos', `${APP.full} — version ${APP.version}`);
@@ -185,6 +214,7 @@ async function parametres(ctx) {
       h('p', h('b', 'Conception et réalisation : '), APP.concepteur, h('br'), 'Tél. ', h('a', { href: 'tel:+229' + APP.concepteurTelRaw }, APP.concepteurTel))),
     h('div', { class: 'card' }, h('h3', '\uE045 Installation'), inst, h('ul', h('li', h('b', 'Android (Chrome) : '), 'menu ⋮ → « Installer l\'application » ou « Ajouter à l\'écran d\'accueil ».'), h('li', h('b', 'Ordinateur (Chrome / Edge) : '), 'icône d\'installation ⊕ dans la barre d\'adresse, ou menu → « Installer Application CP ».'), h('li', h('b', 'Tablette / iPad (Safari) : '), 'Partager → « Sur l\'écran d\'accueil ».'), h('li', 'Après la première ouverture avec Internet, l\'application fonctionne entièrement sans connexion.'))),
     h('div', { class: 'card' }, h('h3', '\uE033 Compte'), h('p', `${u.prenoms || ''} ${u.nom || u.username} — ${ROLES[u.role]}`), h('button', { class: 'btn', onclick: () => changePasswordDialog(u) }, 'Changer mon mot de passe'), ' ', h('button', { class: 'btn', onclick: () => import('./motdepasse.js').then(m => m.dialogueSecours(u)) }, u.secours ? '\uE032 Changer ma question de secours' : '\uE032 Définir ma question de secours')),
+    carteCirconscription(u),
     h('div', { class: 'card' }, h('h3', '\uE011 Données'), h('p', 'Les données sont enregistrées sur cet appareil. Stockage : ', est), h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap' } }, 
       u.role === 'ADMIN' ? h('button', { class: 'btn danger', onclick: async () => { if (!(await confirmBox('Effacer TOUTES les données de cet appareil (écoles, fiches, comptes…) ? Action irréversible.', 'Tout effacer', true))) return; for (const s of db.STORES) await db.clear(s); await db.clear('settings'); sessionStorage.clear(); location.reload(); } }, 'Effacer toutes les données') : null)),
     h('div', { class: 'card' }, h('h3', '\uE058 Mises à jour'), h('p', 'Version installée : ', h('b', APP.version)), h('button', { class: 'btn', onclick: async () => { const reg = await navigator.serviceWorker?.getRegistration(); if (!reg) return toast('Mode hors ligne non actif sur ce navigateur.', 'warn'); await reg.update(); toast('Recherche de mise à jour terminée. Rechargez la page si une nouvelle version est disponible.'); } }, 'Rechercher une mise à jour'), ' ', h('button', { class: 'btn', onclick: () => location.reload() }, 'Recharger')),
