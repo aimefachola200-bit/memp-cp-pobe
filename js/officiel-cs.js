@@ -276,8 +276,16 @@ async function personnelMisAJour(O) {
     if ((p.schoolId || '') !== ((O.personnelAvant || {})[n.id] || '') || (p.schoolId || '') === (n.schoolId || '')) continue;
     maj.push({ ...p, schoolId: n.schoolId, ecole: n.ecole, codeZone: n.codeZone, numZone: n.numZone, arrondissement: n.arrondissement, fonction: n.fonction, statut: n.statut, grade: n.grade, corps: n.corps }); mutes++;
   }
+  // v2026 : cases VIDES des agents déjà présents complétées depuis le fichier (matricule, grade, dates, lieu de naissance…) ; rien n'est écrasé
+  const nouv = new Map(O.personnel.map(p => [p.id, p])), dejaMaj = new Set(maj.map(m => m.id)), CH = ['sexe', 'corps', 'statut', 'grade', 'matricule', 'telephone', 'date_naissance', 'lieu_naissance', 'date_prise_service', 'date_service_ecole', 'date_service_dep', 'indice_reel', 'diplome_recrutement'];
+  let completes = 0;
+  for (const p of tous) {
+    if (dejaMaj.has(p.id)) continue; const n = nouv.get(p.id); if (!n) continue;
+    const q = { ...p }; let ch = false; for (const k of CH) if (vide(q[k]) && !vide(n[k])) { q[k] = n[k]; ch = true; }
+    if (ch) { maj.push(q); completes++; }
+  }
   if (maj.length) await db.putMany('personnel', maj);
-  return neufs || mutes ? { agentsAjoutes: neufs, agentsMutes: mutes } : {};
+  return neufs || mutes || completes ? { agentsAjoutes: neufs, agentsMutes: mutes, agentsCompletes: completes } : {};
 }
 
 /** Noms comparés par mots (ordre et accents ignorés, « EPSE » ignoré) : même personne si au moins 2 mots communs et 80 % du plus court. */
