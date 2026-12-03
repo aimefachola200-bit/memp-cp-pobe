@@ -1,5 +1,5 @@
 {
- "version": "e6c01d4555f5",
+ "version": "eceb073822bf",
  "files": [
   "./",
   "LISEZ-MOI.pdf",
@@ -59,6 +59,7 @@
   "js/bilan-schema.js",
   "js/camera.js",
   "js/carriere.js",
+  "js/charges-data.js",
   "js/choix.js",
   "js/classes.js",
   "js/config.js",
@@ -110,6 +111,7 @@
   "js/views-admin.js",
   "js/views-bilan.js",
   "js/views-cep.js",
+  "js/views-charges.js",
   "js/views-core.js",
   "js/views-dosp.js",
   "js/views-ecoles.js",
@@ -139,6 +141,7 @@
   "lib/jszip.min.js",
   "lib/pdf-lib.min.js",
   "manifest.webmanifest",
+  "node",
   "sw.js"
  ]
 }
