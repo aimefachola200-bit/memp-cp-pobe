@@ -136,13 +136,77 @@ function loginScreen() {
   } },
     h('label', { class: 'field' }, h('span', 'Identifiant'), u), h('label', { class: 'field' }, h('span', 'Mot de passe'), p), err,
     h('button', { class: 'btn primary', style: { width: '100%' }, type: 'submit' }, 'Se connecter'),
-    h('p', { style: { textAlign: 'right', margin: '8px 0 0' } }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); import('./motdepasse.js').then(m => m.dialogueOubli(u.value.trim())); } }, '\uE032 Mot de passe oublié ?')));
+    h('p', { style: { textAlign: 'right', margin: '8px 0 0' } }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); import('./motdepasse.js').then(m => m.dialogueOubli(u.value.trim())); } }, '\uE032 Mot de passe oublié ?')),
+    (VARIANT.id === 'dosp' || VARIANT.id === 'general') ? h('div', { style: { marginTop: '14px', paddingTop: '12px', borderTop: '1px solid #ccc' } },
+      h('p', { style: { margin: '0 0 8px', fontSize: '.9rem' } }, 'Première utilisation ? Créez votre accès en un seul écran.'),
+      h('button', { class: 'btn', type: 'button', style: { width: '100%' }, onclick: () => accesCompte() }, 'Créer mon accès')) : null);
   app.replaceChildren(h('div', { class: 'login-wrap' }, h('div', { class: 'login-card' },
     h('div', { style: { background: '#fff', padding: '8px' } }, banner('')), h('div', { class: 'tricolor' }, h('i'), h('i'), h('i')),
     h('div', { class: 'login-body' }, h('h1', VARIANT.profil === 'dosp' ? 'Application DOSP — Organisation scolaire et prévision' : APP.full), VARIANT.titre ? h('p', { class: 'sub', style: { fontWeight: '700', color: 'var(--ink)', margin: '.1em 0 0' } }, VARIANT.titre) : null, h('p', { class: 'sub' }, 'Collecte, validation et suivi pédagogique — fonctionne sans connexion Internet.'), form,
       h('div', { class: 'hint' }, h('b', 'Premier démarrage : '), 'comptes initiaux ', ...VARIANT.comptes.flatMap(([u, p], i) => [i ? ', ' : '', h('code', `${u} / ${p}`)]), '. Ces mots de passe de départ doivent être changés à la première connexion.'),
       h('p', { style: { textAlign: 'center', fontSize: '.8rem', color: 'var(--mute)', marginTop: '14px' } }, CREDIT, h('br'), `Version ${APP.version}`)))));
   u.focus();
+}
+
+/* Accès simplifié : création de son compte (limité à son périmètre) en un seul écran */
+function accesCompte() {
+  const DEP = ['ALIBORI', 'ATACORA', 'ATLANTIQUE', 'BORGOU', 'COLLINES', 'COUFFO', 'DONGA', 'LITTORAL', 'MONO', 'OUÉMÉ', 'PLATEAU', 'ZOU'];
+  const NOMS = { CP: 'Conseiller pédagogique (CP)', CCS: 'Chef de circonscription (CCS)', DDEMP: 'Direction départementale (DDEMP)', DOSP: 'DOSP de circonscription' };
+  const slug = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const I = (o) => h('input', Object.assign({ class: 'input' }, o));
+  const F = (l, el, id) => h('label', { class: 'field', id }, h('span', l), el);
+  const fixe = VARIANT.id === 'dosp';
+  const idEl = h('b', '—');
+  const role = h('select', { class: 'input', onchange: () => maj() }, ...(fixe ? ['DOSP'] : ['CP', 'CCS', 'DDEMP', 'DOSP']).map(r => h('option', { value: r }, NOMS[r])));
+  const dep = h('select', { class: 'input', onchange: () => maj() }, h('option', { value: '' }, '— Département —'), ...DEP.map(d => h('option', { value: d }, d)));
+  const cs = I({ placeholder: 'ex. POBÈ', oninput: () => maj() });
+  const code = I({ placeholder: 'facultatif (ex. CS118)' }), zone = I({ type: 'number', min: '1', placeholder: 'ex. 3', oninput: () => maj() }), nom = I({}), pre = I({});
+  const p1 = I({ type: 'password', autocomplete: 'new-password' }), p2 = I({ type: 'password', autocomplete: 'new-password' });
+  const err = h('div', { role: 'alert', style: { color: 'var(--err)', minHeight: '1.2em', fontSize: '.85rem' } });
+  const bloc = { role: F('Vous êtes', role), cs: F('Circonscription scolaire', cs), code: F('Code CS (si vous le connaissez)', code), zone: F('Numéro de votre zone pédagogique', zone) };
+  const identifiant = () => {
+    const r = role.value;
+    if (r === 'DDEMP') return dep.value ? 'ddemp-' + slug(dep.value).toLowerCase() : '';
+    const s = slug(cs.value); if (!s) return '';
+    return r.toLowerCase() + '-' + s.toLowerCase() + (r === 'CP' && zone.value ? '-z' + (+zone.value) : '');
+  };
+  function maj() {
+    const r = role.value;
+    bloc.cs.style.display = r === 'DDEMP' ? 'none' : ''; bloc.code.style.display = r === 'DDEMP' ? 'none' : ''; bloc.zone.style.display = r === 'CP' ? '' : 'none';
+    idEl.textContent = identifiant() || '—';
+  }
+  const corps = h('div', {},
+    h('p', { style: { margin: '0 0 8px', fontSize: '.9rem' } }, 'Votre compte ne voit que les écoles et fiches de votre périmètre. Vos données restent sur cet appareil : faites des sauvegardes.'),
+    fixe ? null : bloc.role, F('Département', dep), bloc.cs, bloc.code, bloc.zone, F('Nom', nom), F('Prénoms', pre),
+    F('Mot de passe (8 caractères minimum, lettres et chiffres)', p1), F('Confirmer le mot de passe', p2),
+    h('p', { style: { margin: '6px 0' } }, 'Votre identifiant sera : ', idEl, ' (notez-le)'), err);
+  maj();
+  modal({
+    title: 'Créer mon accès',
+    body: corps,
+    actions: [{ label: 'Annuler' }, {
+      label: 'Créer et me connecter', kind: 'primary', keepOpen: true,
+      onClick: async () => {
+        err.textContent = '';
+        const r = role.value, user = identifiant(), s = slug(cs.value);
+        if (!dep.value) { err.textContent = 'Choisissez le département.'; return; }
+        if (r !== 'DDEMP' && !s) { err.textContent = 'Indiquez la circonscription scolaire.'; return; }
+        if (r === 'CP' && !(+zone.value > 0)) { err.textContent = 'Indiquez le numéro de votre zone pédagogique.'; return; }
+        if (!nom.value.trim()) { err.textContent = 'Indiquez votre nom.'; return; }
+        if (p1.value !== p2.value) { err.textContent = 'Les deux mots de passe sont différents.'; return; }
+        const S = window.Securite, faible = S && S.faible ? S.faible(p1.value, user) : (p1.value.length < 8 ? 'Mot de passe trop court.' : '');
+        if (faible) { err.textContent = faible; return; }
+        const users = await db.all('users');
+        if (users.some(x => String(x.username).toLowerCase() === user)) { err.textContent = 'Ce compte existe déjà (identifiant : ' + user + '). Fermez cette fenêtre et connectez-vous.'; return; }
+        const cc = r === 'DDEMP' ? '' : (code.value.trim().toUpperCase() || 'CS-' + s);
+        const rec = { id: (crypto.randomUUID ? crypto.randomUUID() : 'u' + Date.now()), username: user, pwd: await hashPassword(p1.value), actif: true, mustChange: false, created: new Date().toISOString(), role: r, nom: nom.value.trim().toUpperCase(), prenoms: pre.value.trim(), departement: dep.value };
+        if (r !== 'DDEMP') { rec.codeCs = cc; rec.nomCs = cs.value.trim().toUpperCase(); }
+        if (r === 'CP') { rec.numZone = String(+zone.value); rec.codeZone = cc + '-ZP' + String(+zone.value).padStart(2, '0'); rec.codeCp = 'CP-' + (s || 'X') + '-' + (+zone.value); }
+        await db.put('users', rec);
+        session.user = rec; sessionStorage.setItem(CLE_SESSION, rec.id); closeAll();
+        toast('Accès créé. Votre identifiant : ' + user, 'ok'); start();
+      } }] });
+  const closeAll = () => { document.querySelectorAll('.overlay').forEach(o => o.remove()); };
 }
 
 /* Mode intégré à ÉduGestion : pas de connexion propre, on renvoie vers ÉduGestion */
