@@ -14,7 +14,7 @@ export async function render(id, ctx) {
       ...[0, 1, 2, 3].map(p => h('button', { class: 'btn' + (per === p ? ' primary' : ''), type: 'button', onclick: () => { per = p; montrer(); } }, p ? 'Période ' + p : 'Toutes')),
       h('button', { class: 'btn' + (!ens ? ' primary' : ''), type: 'button', onclick: () => { ens = false; montrer(); } }, 'Fiches de l’élève'),
       h('button', { class: 'btn' + (ens ? ' primary' : ''), type: 'button', onclick: () => { ens = true; montrer(); } }, 'Cahier du maître (réponses)'));
-    const rep = a => ens ? h('span', { style: { color: '#14532d', fontStyle: 'italic' } }, ' = ' + a) : h('span', {}, ' = ______');
+    const rep = a => ens ? h('span', { style: { color: '#2e9e5b', fontStyle: 'italic' } }, ' = ' + a) : h('span', {}, ' = ______');
     zone.replaceChildren(...MENTAL[niv].map((f, i) => ({ f, i })).filter(({ f }) => !per || f.periode === per).map(({ f, i }) =>
       h('div', { class: 'card' }, h('h3', {}, 'Période ' + f.periode + ' · Fiche ' + (i + 1) + ' — ' + f.titre),
         h('p', {}, h('b', {}, 'Durée : '), '10 minutes. ', h('b', {}, 'Je retiens : '), f.regle, ' ', h('i', {}, '(exemple : ' + f.exemple + ')')),
@@ -24,7 +24,7 @@ export async function render(id, ctx) {
         h('div', {}, h('b', {}, 'Cadran opératoire')),
         h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '4px 22px', margin: '6px 0' } }, ...f.cadran.map(([q, a], j) => h('span', {}, String.fromCharCode(97 + j) + ') ' + q, rep(a)))),
         h('div', {}, h('b', {}, 'Problèmes oraux')),
-        ...f.problemes.map(([q, a], j) => h('div', { style: { margin: '4px 0' } }, (j + 1) + '. ' + q, ens ? h('div', { style: { color: '#14532d', fontStyle: 'italic', marginLeft: '14px' } }, 'Réponse : ' + a) : h('div', { style: { marginLeft: '14px' } }, 'Réponse : ______________'))))));
+        ...f.problemes.map(([q, a], j) => h('div', { style: { margin: '4px 0' } }, (j + 1) + '. ' + q, ens ? h('div', { style: { color: '#2e9e5b', fontStyle: 'italic', marginLeft: '14px' } }, 'Réponse : ' + a) : h('div', { style: { marginLeft: '14px' } }, 'Réponse : ______________'))))));
   }
   ctx.actions && ctx.actions([{ label: ' Imprimer', onClick: () => window.print() }]);
   ctx.el.append(barre, zone);
