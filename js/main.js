@@ -91,7 +91,8 @@ const NAV = [
   { id: 'calendrier', ic: '\uE017', t: 'Calendrier scolaire officiel' },
   { id: 'reglement', ic: '\uE03F', t: 'Règlement intérieur' },
   { id: 'charges', ic: '\uE03F', t: 'Cahiers des charges' },
-  { id: 'calcul', ic: '\uE03F', t: 'Cahier de calcul CM' },
+  { id: 'calcul', ic: '\uE03F', t: 'Cahiers de calcul CE1-CM2' },
+  { id: 'calculmental', ic: '\uE03F', t: 'Calcul mental CE2-CM2' },
   { id: 'documents', ic: '\uE00D', t: 'Documents officiels' },
   { id: 'whatsapp', ic: '\uE035', t: 'Groupe WhatsApp des directeurs', roles: ['ADMIN', 'DDEMP', 'CCS', 'DOSP', 'CP'] },
   { g: 'Administration', id: 'referentiel', ic: '\uE049', t: 'Référentiel national', roles: ['ADMIN', 'DDEMP', 'CCS', 'DOSP', 'CP'] },
@@ -104,7 +105,7 @@ const NAV = [
   { id: 'parametres', ic: '\uE051', t: 'Paramètres & à propos' },
   { id: 'guide', ic: '\uE07B', t: 'Guide d’utilisation' },
 ];
-const ROUTES = { calcul: 'views-calcul', charges: 'views-charges', listes: 'views-listes', synchronisation: 'views-sync', guide: 'views-guide', zonesup: 'views-zonesup', uascep: 'views-uascep', zonedesh: 'views-zone', pvssport: 'views-pvs', pvspilotage: 'views-pvs', pvscommunication: 'views-pvs', pvssante: 'views-pvs', pvsinspection: 'views-pvs', pvspatrimoine: 'views-pvs', pvsexamens: 'views-pvs', pvsterritoire: 'views-pvs', examenblanc: 'views-examen', pedagogie: 'views-pedagogie', accueil: 'views-core', ecoles: 'views-core', fiches: 'views-core', bilans: 'views-bilan', bilan: 'views-bilan', fiche: 'fiche-ui', effectifs: 'views-effectifs', effectif: 'views-effectifs', infra: 'views-infra', ecolesstruct: 'views-ecoles', cep: 'views-cep',
+const ROUTES = { calcul: 'views-calcul', calculmental: 'views-calcul-mental', charges: 'views-charges', listes: 'views-listes', synchronisation: 'views-sync', guide: 'views-guide', zonesup: 'views-zonesup', uascep: 'views-uascep', zonedesh: 'views-zone', pvssport: 'views-pvs', pvspilotage: 'views-pvs', pvscommunication: 'views-pvs', pvssante: 'views-pvs', pvsinspection: 'views-pvs', pvspatrimoine: 'views-pvs', pvsexamens: 'views-pvs', pvsterritoire: 'views-pvs', examenblanc: 'views-examen', pedagogie: 'views-pedagogie', accueil: 'views-core', ecoles: 'views-core', fiches: 'views-core', bilans: 'views-bilan', bilan: 'views-bilan', fiche: 'fiche-ui', effectifs: 'views-effectifs', effectif: 'views-effectifs', infra: 'views-infra', ecolesstruct: 'views-ecoles', cep: 'views-cep',
   synoptique: 'views-more', activites: 'views-more', planningcp: 'views-planning', themes: 'views-more', planification: 'views-more', reglement: 'views-officiel', emploi: 'views-officiel', planif: 'views-officiel', espace: 'views-officiel', synocp: 'views-officiel', calendrier: 'views-officiel', personnel: 'views-officiel', carriere: 'views-officiel', documents: 'views-more', referentiel: 'views-more',
   saisie: 'views-saisie', recensement: 'views-recensement', recfiche: 'views-recensement', synodosp: 'views-synodosp', whatsapp: 'views-whatsapp', espacedosp: 'views-dosp', envois: 'views-dosp', prevision: 'views-dosp', besoins: 'views-dosp', suivieval: 'views-dosp', capacites: 'views-dosp', plandosp: 'views-dosp', docsdosp: 'views-dosp', identite: 'views-admin', transmission: 'views-admin', verifier: 'views-admin', journal: 'views-admin', utilisateurs: 'views-admin', parametres: 'views-admin' };
 

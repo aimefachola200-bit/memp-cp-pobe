@@ -1,11 +1,11 @@
-/* République du Bénin — MEMP — Cahier de calcul CM1 et CM2 : leçons, exercices, évaluation sur 20, cahier de l'élève et de l'enseignant (corrigés).
+/* République du Bénin — MEMP — Cahiers de calcul CE1 à CM2 : leçons, exercices, évaluation sur 20, cahier de l'élève et de l'enseignant (corrigés).
    Exercices originaux ; corrigés calculés. Conception : Maître Aimé FACHOLA */
 import { h } from './util.js';
 import { CALCUL } from './calcul-data.js';
 
 export async function render(id, ctx) {
-  ctx.title && ctx.title('Cahier de calcul CM1 et CM2', 'Exercices par leçon et évaluation sur 20 — cahier de l’élève ou de l’enseignant (avec corrigés)');
-  let niv = 'CM2', ens = true;
+  ctx.title && ctx.title('Cahiers de calcul CE1 à CM2', 'Exercices par leçon et évaluation sur 20 — cahier de l’élève ou de l’enseignant (avec corrigés)');
+  let niv = 'CE2', ens = true;
   const barre = h('div', { class: 'tbl-tools', style: { flexWrap: 'wrap' } });
   const zone = h('div', {});
   function montrer() {
