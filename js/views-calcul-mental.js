@@ -26,7 +26,7 @@ export async function render(id, ctx) {
         h('div', {}, h('b', {}, 'Problèmes oraux')),
         ...f.problemes.map(([q, a], j) => h('div', { style: { margin: '4px 0' } }, (j + 1) + '. ' + q, ens ? h('div', { style: { color: '#2e9e5b', fontStyle: 'italic', marginLeft: '14px' } }, 'Réponse : ' + a) : h('div', { style: { marginLeft: '14px' } }, 'Réponse : ______________'))))));
   }
-  ctx.actions && ctx.actions([{ label: ' Imprimer', onClick: () => window.print() }]);
+  ctx.actions && ctx.actions([{ label: ' Télécharger PDF / Word', onClick: () => (window.DocExport ? window.DocExport.choisir('Calcul mental ' + niv + (ens ? ' enseignant' : ' eleve'), zone.innerHTML) : window.print()) }, { label: ' Imprimer', onClick: () => window.print() }]);
   ctx.el.append(barre, zone);
   montrer();
 }

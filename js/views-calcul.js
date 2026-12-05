@@ -26,7 +26,7 @@ export async function render(id, ctx) {
         h('p', {}, ens ? 'Chaque question est notée sur 5 points.' : 'Durée : 45 minutes. Chaque question est notée sur 5 points ; soigne la présentation et écris les unités.'),
         ...d.evaluation.map(([q, a, b], j) => ligne((j + 1) + '. ' + q + ' (5 pts)', a, b))));
   }
-  ctx.actions && ctx.actions([{ label: ' Imprimer', onClick: () => window.print() }]);
+  ctx.actions && ctx.actions([{ label: ' Télécharger PDF / Word', onClick: () => (window.DocExport ? window.DocExport.choisir('Cahier de calcul ' + niv + (ens ? ' enseignant' : ' eleve'), zone.innerHTML) : window.print()) }, { label: ' Imprimer', onClick: () => window.print() }]);
   ctx.el.append(barre, zone);
   montrer();
 }
