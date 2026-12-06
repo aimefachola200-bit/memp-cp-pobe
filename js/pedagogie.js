@@ -210,6 +210,7 @@
     + '.ped-credit{font:7.5pt Arial,sans-serif;color:#98A2B3;text-align:right;margin:3mm 0 0}'
     + '.ped-fiche th,.ped-fiche td,.ped-fiche p,.ped-fiche li{word-break:normal;overflow-wrap:break-word;-webkit-hyphens:manual;hyphens:manual}.ped-fiche table.ped-fc th{min-width:30mm}'
     + '.ped-fiche .ped-retiens{background:#EEF4FB;border:1px solid var(--mat,#1F4E79);border-radius:6px;padding:6px 8px;margin:6px 0;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ped-fiche-resume h3{color:var(--mat,#1F4E79);font-size:14.5pt;margin:10px 0 4px}.ped-fiche-resume ol,.ped-fiche-resume ul{margin:2px 0 4px;padding-left:24px}'
+    + '.ped-fiche .fig-ligne{display:flex;flex-wrap:wrap;gap:4mm;margin:2mm 0 3mm;break-inside:avoid;page-break-inside:avoid}.ped-fiche figure.fig-ped{margin:0;text-align:center;width:44mm;break-inside:avoid}.ped-fiche figure.fig-ped svg{width:100%;height:auto;display:block;border:1px solid #98A2B3;border-radius:3px}.ped-fiche figure.fig-ped figcaption{font-size:8.5pt;margin-top:1mm}'
     + '.ped-filigrane{display:none}';
   const CSS_FICHE_IMPR = '@media print{.ped-filigrane{display:block;position:fixed;top:42%;left:0;right:0;text-align:center;transform:rotate(-35deg);font:bold 54pt "Times New Roman",Times,serif;color:#1F4E79;opacity:.11;z-index:0;pointer-events:none;white-space:nowrap}'
     + '@page{size:A4;margin:12mm 12mm 15mm}@page :left{margin-left:15mm;margin-right:10mm}@page :right{margin-left:10mm;margin-right:15mm}'
@@ -385,6 +386,7 @@
     if (f.hors_programme) s += '<p class="mention"><b>Hors du programme en vigueur :</b> ' + esc(f.hors_programme) + '</p>';
     else if (f.sequence_mc_titre) s += '<p class="mention">Programme en vigueur (mesures correctives) : séquence ' + esc(f.sequence_mc || '') + ' — ' + esc(f.sequence_mc_titre) + '</p>';
     if (f.sequences && f.sequences.length) s += '<h3 style="color:' + c + '">Séquences</h3><ol>' + f.sequences.map(q => '<li>' + txt(typeof q === 'string' ? q : (q.titre || JSON.stringify(q))) + '</li>').join('') + '</ol>';
+    if (window.FIGURES_PED && o.figures !== false) s += window.FIGURES_PED.bloc(f.titre);
     s += '<table class="ped-fc">' + CHAMPS_FIN.map(ligne).join('') + '</table>'
       + '<p class="mention">' + esc(f.source || '') + (f.auteur ? ' — auteur : ' + esc(f.auteur) : '') + (f.mention ? ' — ' + esc(f.mention) : '') + '</p>';
     const corps = o.partie === 'A' ? s1 : o.partie === 'B' ? s : s1 + (o.deux ? '<div class="saut ped-fsaut"></div>' : '') + s;

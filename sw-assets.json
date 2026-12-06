@@ -1,5 +1,5 @@
 {
- "version": "24084c1d1f35",
+ "version": "37fc6075390e",
  "files": [
   "./",
   "LISEZ-MOI.pdf",
@@ -78,6 +78,7 @@
   "js/examen-blanc.js",
   "js/export.js",
   "js/fiche-ui.js",
+  "js/figures.js",
   "js/graphiques.js",
   "js/guide-contenu.js",
   "js/guide.js",
