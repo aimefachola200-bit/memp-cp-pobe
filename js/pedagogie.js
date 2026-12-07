@@ -414,7 +414,7 @@
     const plafond = (p1 + PAGE_FICHE_MM) * 1.15;
     for (const serre of [false, true]) {
       for (const taille of [14, 13.5, 13, 12.5, 12]) {
-        if (h({ taille, serre, partie: 'A' }) <= p1 && h({ taille, serre, partie: 'B' }) <= PAGE_FICHE_MM && np({ taille, serre, deux: true }) <= 2) return { taille, serre, deux: true };
+        if (np({ taille, serre }) <= 2) return { taille, serre };      // v2.9.43 : identification, planification et déroulement continus (plus de page 1 / page 2 séparées)
       }
     }
     // déroulement trop long pour la page 2 : il commence dès la page 1 ; puis disposition compacte ; jusqu'à 9 pt au plus petit
