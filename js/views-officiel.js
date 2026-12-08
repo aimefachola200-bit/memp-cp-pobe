@@ -175,7 +175,7 @@ function indexEcoles(schools) {
   };
 }
 const ficheFonction = (f) => { const n = norm(f); return n.startsWith('direct') ? 'Directeur / directrice' : n.startsWith('adjoint') ? 'Adjoint(e)' : n.startsWith('conseiller') ? 'Conseiller pédagogique' : n.startsWith('chef de circ') ? 'Chef de circonscription scolaire' : f; };
-const ficheStatut = (s) => { const n = norm(s).replace(/ /g, ''); return { fe: 'FE', acdpe: 'ACDPE', ace: 'ACE', ame: 'ACDPCTD', acdpctd: 'ACDPCTD' }[n] || s; };
+const ficheStatut = (s) => { const n = norm(s).replace(/ /g, ''); return { fe: 'FE', acdpe: 'ACDPE', ace: 'ACE', ame: 'AME', acdpctd: 'ACDPCTD' }[n] || s; };
 const nombre = (v) => { const x = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(x) ? x : ''; };
 
 /** Agents du périmètre de l'utilisateur, avec les calculs de carrière */
@@ -300,10 +300,10 @@ async function personnel(ctx, vueInitiale) {
   /* ---------- effectifs ---------- */
   function drawStats(rows) {
     t = null;
-    const grp = new Map(); rows.forEach(p => { const k = p.ecole || '—'; const o = grp.get(k) || { ecole: k, zone: p.codeZone ? libZone(p.codeZone) : (p.arrondissement || ''), t: 0, f: 0, dir: 0, fe: 0, acdpe: 0, ame: 0, ret: 0 }; o.t++; if (p.sexe === 'F') o.f++; if (/^Directeur/.test(p.fonction)) o.dir++; if (p.statut === 'FE') o.fe++; if (p.statut === 'ACDPE') o.acdpe++; if (p.statut === 'ACDPCTD') o.ame++; if (p.alerteRetraite) o.ret++; grp.set(k, o); });
+    const grp = new Map(); rows.forEach(p => { const k = p.ecole || '—'; const o = grp.get(k) || { ecole: k, zone: p.codeZone ? libZone(p.codeZone) : (p.arrondissement || ''), t: 0, f: 0, dir: 0, fe: 0, acdpe: 0, acd: 0, ame: 0, ret: 0 }; o.t++; if (p.sexe === 'F') o.f++; if (/^Directeur/.test(p.fonction)) o.dir++; if (p.statut === 'FE') o.fe++; if (p.statut === 'ACDPE') o.acdpe++; if (p.statut === 'ACDPCTD') o.acd++; if (p.statut === 'AME') o.ame++; if (p.alerteRetraite) o.ret++; grp.set(k, o); });
     const lignes = [...grp.values()].sort((a, b) => a.ecole.localeCompare(b.ecole, 'fr')), tot = { ecole: 'TOTAL', zone: '' };
     ['t', 'f', 'dir', 'fe', 'acdpe', 'ame', 'ret'].forEach(k => { tot[k] = lignes.reduce((s, x) => s + x[k], 0); });
-    const COLS_S = [{ k: 'ecole', l: 'École / poste', w: 200 }, { k: 'zone', l: 'Zone / arrondissement', w: 110 }, { k: 't', l: 'Total', num: true }, { k: 'f', l: 'dont F', num: true }, { k: 'dir', l: 'Directeurs', num: true }, { k: 'fe', l: 'FE', num: true }, { k: 'acdpe', l: 'ACDPE', num: true }, { k: 'ame', l: 'ACDPCTD (AME)', num: true }, { k: 'ret', l: 'Retraite ≤ 2 ans', num: true }];
+    const COLS_S = [{ k: 'ecole', l: 'École / poste', w: 200 }, { k: 'zone', l: 'Zone / arrondissement', w: 110 }, { k: 't', l: 'Total', num: true }, { k: 'f', l: 'dont F', num: true }, { k: 'dir', l: 'Directeurs', num: true }, { k: 'fe', l: 'FE', num: true }, { k: 'acdpe', l: 'ACDPE', num: true }, { k: 'acd', l: 'ACDPCTD (AME)', num: true }, { k: 'ame', l: 'AME', num: true }, { k: 'ret', l: 'Retraite ≤ 2 ans', num: true }];
     const tb = dataTable({ columns: COLS_S, rows: lignes, getId: r => r.ecole, totals: tot, pageSize: 300 }); rc(holder, tb.el);
     ctx.status(`${lignes.length} école(s) / poste(s) — ${tot.t} agent(s)`);
     ctx.actions([{ label: '\uE009 PDF', kind: 'primary', onClick: async () => download(pdfBlob(await listToPdf({ title: 'EFFECTIFS DU PERSONNEL PAR ÉCOLE', subtitle: sousTitre(), columns: COLS_S, rows: lignes, totals: tot })), 'Effectifs_personnel.pdf') },

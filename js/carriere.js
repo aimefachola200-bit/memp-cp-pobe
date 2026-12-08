@@ -9,7 +9,7 @@
 import { currentSchoolYear } from './util.js';
 
 export const AGES_RETRAITE = { A: 60, B: 58, C: 55 };
-export const CATEGORIES = [{ v: 'FE', l: 'FE' }, { v: 'ACDPE', l: 'ACDPE' }, { v: 'ACDPCTD', l: 'ACDPCTD (AME)' }, { v: 'ACE', l: 'ACE' }, { v: 'Privé', l: 'Privé' }, { v: 'Autre', l: 'Autre' }];
+export const CATEGORIES = [{ v: 'FE', l: 'FE' }, { v: 'ACDPE', l: 'ACDPE' }, { v: 'ACDPCTD', l: 'ACDPCTD (AME)' }, { v: 'AME', l: 'AME' }, { v: 'ACE', l: 'ACE' }, { v: 'Privé', l: 'Privé' }, { v: 'Autre', l: 'Autre' }];
 export const DIPLOMES = ['CEP', 'BEPC', 'BAC', 'DEUG', 'DUT / BTS', 'Licence', 'Maîtrise', 'Master', 'Doctorat'];
 export const ANCIENNETES = [['generale', 'date_prise_service', 'Ancienneté générale'], ['departement', 'date_service_dep', 'Ancienneté dans le département'],
   ['commune', 'date_service_commune', 'Ancienneté dans la commune'], ['ecole', 'date_service_ecole', "Ancienneté dans l'école"]];

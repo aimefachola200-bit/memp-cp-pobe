@@ -275,7 +275,7 @@ export async function calculs(schema, school, annee) {
       const dir = /direct/i.test(p.fonction || '');
       const row = { ...base, naiss: /^\d{4}/.test(p.date_naissance || '') ? p.date_naissance.slice(0, 4) : (enDate(p.date_naissance)?.getFullYear() || '').toString(),
         dip_a: p.diplome_academique || '', dip_p: p.cap === 'oui' ? 'CAP' : p.ceap === 'oui' ? 'CEAP' : (p.diplome_pro || ''), grade: p.grade || '',
-        statut: p.statut === 'ACDPCTD' ? 'AME' : p.statut === 'Privé' ? 'PRIVE' : (p.statut || ''), fonction: dir ? 'Directeur' : 'Adjoint', indice: String(p.indice_reel || '') };
+        statut: (p.statut === 'ACDPCTD' || p.statut === 'AME') ? 'AME' : p.statut === 'Privé' ? 'PRIVE' : (p.statut || ''), fonction: dir ? 'Directeur' : 'Adjoint', indice: String(p.indice_reel || '') };
       if (typ === 'primaire') {
         const cours = String(p.cours_tenus || '').toUpperCase();
         for (const n of NIV) if (new RegExp('(^|[^A-Z0-9])' + n + '([^0-9]|$)').test(cours)) row['c_' + n.toLowerCase()] = '1';

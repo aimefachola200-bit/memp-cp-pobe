@@ -16,7 +16,7 @@ import { officiel, upsDeZone, enregistrerUps, appliquer, ecoleDansUp, memeUp, zo
 export async function render(id, ctx) { return zonesUp(ctx); }
 
 const ROLES_EDIT = ['ADMIN', 'CCS', 'DOSP'];
-const STATUTS = ['FE', 'ACDPE', 'AME', 'Autres'];
+const STATUTS = ['FE', 'ACDPE', 'ACDPCTD', 'AME', 'Autres'];
 const ENSEIGNANT = /^(direct|adjoint|enseign|instit|educat)/;
 const prive = (s) => /priv/i.test(s.secteur || '');
 const cyc = (s) => (s.cycle === 'Maternelle' ? 'EM' : 'EP');
@@ -46,7 +46,7 @@ async function zonesUp(ctx) {
   /** Personnel par statut : agents enregistrés de l'école, sinon les nombres du fichier de la CS */
   const personnel = (s) => {
     const ag = perso.filter(p => p.schoolId === s.id && ENSEIGNANT.test(norm(p.fonction || '')));
-    if (ag.length) { const o = { FE: 0, ACDPE: 0, AME: 0, Autres: 0 }; for (const p of ag) { const k = p.statut === 'FE' ? 'FE' : p.statut === 'ACDPE' ? 'ACDPE' : /AME|ACDPCTD/.test(p.statut || '') ? 'AME' : 'Autres'; o[k]++; } return { ...o, total: ag.length, src: 'agents' }; }
+    if (ag.length) { const o = { FE: 0, ACDPE: 0, ACDPCTD: 0, AME: 0, Autres: 0 }; for (const p of ag) { const k = p.statut === 'FE' ? 'FE' : p.statut === 'ACDPE' ? 'ACDPE' : /ACDPCTD/.test(p.statut || '') ? 'ACDPCTD' : /AME/.test(p.statut || '') ? 'AME' : 'Autres'; o[k]++; } return { ...o, total: ag.length, src: 'agents' }; }
     if (s.personnelFichier) return { ...s.personnelFichier, src: 'fichier' };
     return null;
   };
@@ -63,7 +63,7 @@ async function zonesUp(ctx) {
   const avecUp = (s, code, up) => ({ ...s, up, codeZoneUp: up ? code : '', numZoneUp: up ? String((zonesAll.find(z => z.code === code) || {}).numero || '') : '', rubrique: up ? (s.rubrique === 'en_attente_up' ? '' : s.rubrique || '') : (s.rubrique || 'en_attente_up') });
 
   function totaux(list) {
-    const t = { ec: list.length, ep: 0, em: 0, pub: 0, prv: 0, G: 0, F: 0, T: 0, ens: 0, FE: 0, ACDPE: 0, AME: 0, Autres: 0 };
+    const t = { ec: list.length, ep: 0, em: 0, pub: 0, prv: 0, G: 0, F: 0, T: 0, ens: 0, FE: 0, ACDPE: 0, ACDPCTD: 0, AME: 0, Autres: 0 };
     for (const s of list) { s.cycle === 'Maternelle' ? t.em++ : t.ep++; prive(s) ? t.prv++ : t.pub++; const e = eleves(s); if (e) { t.G += e.G; t.F += e.F; t.T += e.T; } const p = personnel(s); if (p) { t.ens += p.total || 0; for (const k of STATUTS) t[k] += p[k] || 0; } }
     return t;
   }
@@ -204,7 +204,7 @@ async function zonesUp(ctx) {
   function tableEcoles(list, avecZone = false, ferme = false) {
     const ed = list.some(s => peut(s.codeZone)) || ROLES_EDIT.includes(u.role);
     return h('div', { class: 'tbl-wrap', style: { maxHeight: 'none' } }, h('table', { class: 't' },
-      h('thead', h('tr', ['École', 'Cycle', 'Statut', ...(avecZone ? ['Zone'] : []), 'UP', 'Création', 'Classes aut.', 'FE', 'ACDPE', 'AME', 'Autres', 'Personnel', 'Élèves G', 'Élèves F', 'Élèves T', ...(ed ? [''] : [])].map(t => h('th', t)))),
+      h('thead', h('tr', ['École', 'Cycle', 'Statut', ...(avecZone ? ['Zone'] : []), 'UP', 'Création', 'Classes aut.', 'FE', 'ACDPE', 'ACDPCTD (AME)', 'AME', 'Autres', 'Personnel', 'Élèves G', 'Élèves F', 'Élèves T', ...(ed ? [''] : [])].map(t => h('th', t)))),
       h('tbody', list.length ? list.map(s => {
         const p = personnel(s), e = eleves(s);
         return h('tr', h('td', { class: 'zu-nom' }, h('b', s.nom)), h('td', cyc(s)), h('td', prive(s) ? 'Privé' : 'Public'), avecZone ? h('td', s.codeZone ? zoneNom(s.codeZone) : h('span', { class: 'badge corriger' }, 'sans zone')) : null,
@@ -221,7 +221,7 @@ async function zonesUp(ctx) {
   }
   function cartes(t, nbUp) {
     return h('div', { class: 'cards' }, stat(t.ec, `écoles (${t.ep} EP · ${t.em} EM)`), stat(t.pub + ' / ' + t.prv, 'publiques / privées'), stat(nbUp, 'unités pédagogiques'),
-      stat(t.T, `élèves ${annee} (${t.G} G · ${t.F} F)`), stat(t.ens, `enseignants (FE ${t.FE} · ACDPE ${t.ACDPE} · AME ${t.AME} · autres ${t.Autres})`));
+      stat(t.T, `élèves ${annee} (${t.G} G · ${t.F} F)`), stat(t.ens, `enseignants (FE ${t.FE} · ACDPE ${t.ACDPE} · ACDPCTD (AME) ${t.ACDPCTD} · AME ${t.AME} · autres ${t.Autres})`));
   }
   function draw() {
     ctx.title('Zones pédagogiques et unités pédagogiques', `${u.nomCs ? 'Circonscription scolaire de ' + u.nomCs : 'Circonscription'} — RUP, co-RUP, écoles, personnel et effectifs ${annee}`);
@@ -233,10 +233,10 @@ async function zonesUp(ctx) {
       const T = totaux(schools);
       holder.replaceChildren(cartes(T, lignes.reduce((a, x) => a + x.nbUp, 0)),
         h('div', { class: 'card' }, h('h3', 'Récapitulatif par zone pédagogique'), h('div', { class: 'tbl-wrap', style: { maxHeight: 'none' } }, h('table', { class: 't' },
-          h('thead', h('tr', ['Zone pédagogique', 'UP', 'Écoles', 'EP', 'EM', 'Publiques', 'Privées', 'FE', 'ACDPE', 'AME', 'Autres', 'Enseignants', 'Élèves G', 'Élèves F', 'Élèves T'].map(x => h('th', x)))),
+          h('thead', h('tr', ['Zone pédagogique', 'UP', 'Écoles', 'EP', 'EM', 'Publiques', 'Privées', 'FE', 'ACDPE', 'ACDPCTD (AME)', 'AME', 'Autres', 'Enseignants', 'Élèves G', 'Élèves F', 'Élèves T'].map(x => h('th', x)))),
           h('tbody', lignes.map(({ z, t, nbUp }) => h('tr', { style: { cursor: 'pointer' }, onclick: () => { zone = z.code; db.setting('zonesup-zone', zone); draw(); } }, h('td', h('b', zoneNom(z.code))), ...[nbUp, t.ec, t.ep, t.em, t.pub, t.prv, t.FE, t.ACDPE, t.AME, t.Autres, t.ens, t.G, t.F, t.T].map(n => h('td', { class: 'num' }, String(n))))),
-            (() => { const r = totaux(schools.filter(s => !s.codeZone)); return r.ec ? h('tr', h('td', 'Écoles sans zone'), ...['', r.ec, r.ep, r.em, r.pub, r.prv, r.FE, r.ACDPE, r.AME, r.Autres, r.ens, r.G, r.F, r.T].map(n => h('td', { class: 'num' }, String(n)))) : null; })()),
-          h('tfoot', h('tr', h('td', 'TOTAL CS'), ...[lignes.reduce((a, x) => a + x.nbUp, 0), T.ec, T.ep, T.em, T.pub, T.prv, T.FE, T.ACDPE, T.AME, T.Autres, T.ens, T.G, T.F, T.T].map(n => h('td', { class: 'num' }, String(n)))))))),
+            (() => { const r = totaux(schools.filter(s => !s.codeZone)); return r.ec ? h('tr', h('td', 'Écoles sans zone'), ...['', r.ec, r.ep, r.em, r.pub, r.prv, r.FE, r.ACDPE, r.ACDPCTD, r.AME, r.Autres, r.ens, r.G, r.F, r.T].map(n => h('td', { class: 'num' }, String(n)))) : null; })()),
+          h('tfoot', h('tr', h('td', 'TOTAL CS'), ...[lignes.reduce((a, x) => a + x.nbUp, 0), T.ec, T.ep, T.em, T.pub, T.prv, T.FE, T.ACDPE, T.ACDPCTD, T.AME, T.Autres, T.ens, T.G, T.F, T.T].map(n => h('td', { class: 'num' }, String(n)))))))),
         ...zones.map(z => h('div', { class: 'card' }, h('h3', `${zoneNom(z.code)} — unités pédagogiques`), tableUps(z.code))), src);
     } else if (zone === 'attente') {
       const l = enAttente();
@@ -259,10 +259,10 @@ async function zonesUp(ctx) {
 
   const lignesExport = () => (zone === 'fermees' ? fermees : schools.filter(s => zone === 'tout' ? true : zone === 'attente' ? !s.up : s.codeZone === zone)).map(s => {
     const p = personnel(s) || {}, e = eleves(s) || {};
-    return { zone: zoneNom(s.codeZone), up: s.up || '', zoneUp: autreZone(s) ? zoneNom(zoneUp(s)) : '', rubrique: RUBRIQUES[s.rubrique] || (s.up ? '' : RUBRIQUES.en_attente_up), nom: s.nom, cycle: cyc(s), statut: prive(s) ? 'Privé' : 'Public', creation: s.anneeCreation || '', classes: s.classesAutorisees ?? '', FE: p.FE ?? '', ACDPE: p.ACDPE ?? '', AME: p.AME ?? '', Autres: p.Autres ?? '', ens: p.total ?? '', G: e.G ?? '', F: e.F ?? '', T: e.T ?? '' };
+    return { zone: zoneNom(s.codeZone), up: s.up || '', zoneUp: autreZone(s) ? zoneNom(zoneUp(s)) : '', rubrique: RUBRIQUES[s.rubrique] || (s.up ? '' : RUBRIQUES.en_attente_up), nom: s.nom, cycle: cyc(s), statut: prive(s) ? 'Privé' : 'Public', creation: s.anneeCreation || '', classes: s.classesAutorisees ?? '', FE: p.FE ?? '', ACDPE: p.ACDPE ?? '', ACDPCTD: p.ACDPCTD ?? '', AME: p.AME ?? '', Autres: p.Autres ?? '', ens: p.total ?? '', G: e.G ?? '', F: e.F ?? '', T: e.T ?? '' };
   });
   const COLS_EC = [{ k: 'zone', l: "Zone d'appartenance", w: 85 }, { k: 'up', l: 'Unité pédagogique', w: 80 }, { k: 'zoneUp', l: "Zone de l'UP (si autre)", w: 70 }, { k: 'rubrique', l: 'Rubrique', w: 70 }, { k: 'nom', l: 'École', w: 150 }, { k: 'cycle', l: 'Cycle', w: 30 }, { k: 'statut', l: 'Statut', w: 40 }, { k: 'creation', l: 'Création', w: 42 }, { k: 'classes', l: 'Classes autorisées', num: true, w: 48 },
-    { k: 'FE', l: 'FE', num: true, w: 32 }, { k: 'ACDPE', l: 'ACDPE', num: true, w: 38 }, { k: 'AME', l: 'AME', num: true, w: 32 }, { k: 'Autres', l: 'Autres', num: true, w: 36 }, { k: 'ens', l: 'Personnel', num: true, w: 45 }, { k: 'G', l: 'Élèves G', num: true, w: 42 }, { k: 'F', l: 'Élèves F', num: true, w: 42 }, { k: 'T', l: 'Élèves T', num: true, w: 42 }];
+    { k: 'FE', l: 'FE', num: true, w: 32 }, { k: 'ACDPE', l: 'ACDPE', num: true, w: 38 }, { k: 'ACDPCTD', l: 'ACDPCTD (AME)', num: true, w: 44 }, { k: 'AME', l: 'AME', num: true, w: 32 }, { k: 'Autres', l: 'Autres', num: true, w: 36 }, { k: 'ens', l: 'Personnel', num: true, w: 45 }, { k: 'G', l: 'Élèves G', num: true, w: 42 }, { k: 'F', l: 'Élèves F', num: true, w: 42 }, { k: 'T', l: 'Élèves T', num: true, w: 42 }];
   const COLS_UP = [{ k: 'zone', l: 'Zone pédagogique' }, { k: 'numero', l: 'N°', num: true }, { k: 'cycle', l: 'Cycle' }, { k: 'up', l: 'Unité pédagogique' }, { k: 'rup', l: 'RUP' }, { k: 'rup_tel', l: 'Contact RUP' }, { k: 'corup', l: 'Co-RUP' }, { k: 'corup_tel', l: 'Contact co-RUP' }, { k: 'ecoles', l: 'Écoles', w: 260 }];
   const lignesUp = () => zones.filter(z => SPECIAUX.includes(zone) || z.code === zone).flatMap(z => (UPS[z.code] || []).map(x => ({ ...x, zone: zoneNom(z.code), cycle: x.cycle === 'Maternelle' ? 'EM' : 'EP' })));
   const titreExp = () => `ZONES ET UNITÉS PÉDAGOGIQUES — ${zone === 'tout' ? 'CS ' + (u.nomCs || '') : zone === 'attente' ? RUBRIQUES.en_attente_up.toUpperCase() : zone === 'fermees' ? RUBRIQUES.ne_fonctionne_plus.toUpperCase() : zoneNom(zone).toUpperCase()} — ${annee}`;

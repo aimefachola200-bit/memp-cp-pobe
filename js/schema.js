@@ -14,7 +14,7 @@ export const FICHE_TYPES = {
 const f = (k, l, t = 'text', x = {}) => ({ k, l, t, ...x });
 const YN = ['Oui', 'Non'];
 const STATUT_ECOLE = ['Public', 'Privé', 'Communautaire'];
-const STATUT_ENS = ['FE', 'ACDPE', 'ACE', 'Aspirant', 'CNR', 'Stagiaire', 'Suppléant', 'PRIVE', 'Autre'];
+const STATUT_ENS = ['FE', 'ACDPE', 'ACDPCTD', 'AME', 'ACE', 'Aspirant', 'CNR', 'Stagiaire', 'Suppléant', 'PRIVE', 'Autre'];
 const QUALITE = ['Instituteur', 'Éducateur'];
 const col = (k, l, x = {}) => ({ k, l, ...x });
 const single = (k, l, x = {}) => ({ k, l, cols: [col('n', '', x)] });   // groupe à une seule colonne

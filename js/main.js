@@ -65,6 +65,7 @@ const NAV = [
   { g: 'Collecte', id: 'ecoles', ic: '\uE022', t: 'Écoles' },
   { id: 'personnel', ic: '\uE01E', t: 'Personnel enseignant' },
   { id: 'carriere', ic: '\uE016', t: 'Gestion de carrière' },
+  { id: 'reclassame', ic: '\uE01E', t: 'Reclassement AME → ACDPCTD', roles: ['ADMIN', 'DDEMP', 'CCS', 'DOSP', 'CP'] },
   { id: 'recensement', ic: '\uE011', t: 'Fiches de recensement (EP, EM)' },
   { id: 'fiches', ic: '\uE00E', t: 'Fiches de collecte' },
   { id: 'saisie', ic: '\uE029', t: 'Saisie manuelle (sans Excel)' },
@@ -107,7 +108,7 @@ const NAV = [
   { id: 'parametres', ic: '\uE051', t: 'Paramètres & à propos' },
   { id: 'guide', ic: '\uE07B', t: 'Guide d’utilisation' },
 ];
-const ROUTES = { calcul: 'views-calcul', calculmental: 'views-calcul-mental', dictees: 'views-dictees', conjugaison: 'views-conjugaison', charges: 'views-charges', listes: 'views-listes', synchronisation: 'views-sync', guide: 'views-guide', zonesup: 'views-zonesup', uascep: 'views-uascep', zonedesh: 'views-zone', pvssport: 'views-pvs', pvspilotage: 'views-pvs', pvscommunication: 'views-pvs', pvssante: 'views-pvs', pvsinspection: 'views-pvs', pvspatrimoine: 'views-pvs', pvsexamens: 'views-pvs', pvsterritoire: 'views-pvs', examenblanc: 'views-examen', pedagogie: 'views-pedagogie', accueil: 'views-core', ecoles: 'views-core', fiches: 'views-core', bilans: 'views-bilan', bilan: 'views-bilan', fiche: 'fiche-ui', effectifs: 'views-effectifs', effectif: 'views-effectifs', infra: 'views-infra', ecolesstruct: 'views-ecoles', cep: 'views-cep',
+const ROUTES = { calcul: 'views-calcul', calculmental: 'views-calcul-mental', dictees: 'views-dictees', conjugaison: 'views-conjugaison', charges: 'views-charges', listes: 'views-listes', synchronisation: 'views-sync', guide: 'views-guide', zonesup: 'views-zonesup', uascep: 'views-uascep', zonedesh: 'views-zone', reclassame: 'views-ame', pvssport: 'views-pvs', pvspilotage: 'views-pvs', pvscommunication: 'views-pvs', pvssante: 'views-pvs', pvsinspection: 'views-pvs', pvspatrimoine: 'views-pvs', pvsexamens: 'views-pvs', pvsterritoire: 'views-pvs', examenblanc: 'views-examen', pedagogie: 'views-pedagogie', accueil: 'views-core', ecoles: 'views-core', fiches: 'views-core', bilans: 'views-bilan', bilan: 'views-bilan', fiche: 'fiche-ui', effectifs: 'views-effectifs', effectif: 'views-effectifs', infra: 'views-infra', ecolesstruct: 'views-ecoles', cep: 'views-cep',
   synoptique: 'views-more', activites: 'views-more', planningcp: 'views-planning', themes: 'views-more', planification: 'views-more', reglement: 'views-officiel', emploi: 'views-officiel', planif: 'views-officiel', espace: 'views-officiel', synocp: 'views-officiel', calendrier: 'views-officiel', personnel: 'views-officiel', carriere: 'views-officiel', documents: 'views-more', referentiel: 'views-more',
   saisie: 'views-saisie', recensement: 'views-recensement', recfiche: 'views-recensement', synodosp: 'views-synodosp', whatsapp: 'views-whatsapp', espacedosp: 'views-dosp', envois: 'views-dosp', prevision: 'views-dosp', besoins: 'views-dosp', suivieval: 'views-dosp', capacites: 'views-dosp', plandosp: 'views-dosp', docsdosp: 'views-dosp', identite: 'views-admin', transmission: 'views-admin', verifier: 'views-admin', journal: 'views-admin', utilisateurs: 'views-admin', parametres: 'views-admin' };
 
@@ -148,7 +149,7 @@ function loginScreen() {
   app.replaceChildren(h('div', { class: 'login-wrap' }, h('div', { class: 'login-card' },
     h('div', { style: { background: '#fff', padding: '8px' } }, banner('')), h('div', { class: 'tricolor' }, h('i'), h('i'), h('i')),
     h('div', { class: 'login-body' }, h('h1', VARIANT.profil === 'dosp' ? 'Application DOSP — Organisation scolaire et prévision' : APP.full), VARIANT.titre ? h('p', { class: 'sub', style: { fontWeight: '700', color: 'var(--ink)', margin: '.1em 0 0' } }, VARIANT.titre) : null, h('p', { class: 'sub' }, 'Collecte, validation et suivi pédagogique — fonctionne sans connexion Internet.'), form,
-      h('div', { class: 'hint' }, h('b', 'Premier démarrage : '), 'comptes initiaux ', ...VARIANT.comptes.flatMap(([u, p], i) => [i ? ', ' : '', h('code', `${u} / ${p}`)]), '. Ces mots de passe de départ doivent être changés à la première connexion.'),
+      h('div', { class: 'hint' }, h('b', 'Premier démarrage : '), 'à la première connexion, choisissez votre département et votre circonscription. Comptes initiaux ', ...VARIANT.comptes.flatMap(([u, p], i) => [i ? ', ' : '', h('code', `${u} / ${p}`)]), '. Ces mots de passe de départ doivent être changés à la première connexion.'),
       h('p', { style: { textAlign: 'center', fontSize: '.8rem', color: 'var(--mute)', marginTop: '14px' } }, CREDIT, h('br'), `Version ${APP.version}`)))));
   u.focus();
 }
@@ -163,8 +164,9 @@ function accesCompte() {
   const fixe = VARIANT.id === 'dosp';
   const idEl = h('b', '—');
   const role = h('select', { class: 'input', onchange: () => maj() }, ...(fixe ? ['DOSP'] : ['CP', 'CCS', 'DDEMP', 'DOSP']).map(r => h('option', { value: r }, NOMS[r])));
-  const dep = h('select', { class: 'input', onchange: () => maj() }, h('option', { value: '' }, '— Département —'), ...DEP.map(d => h('option', { value: d }, d)));
-  const cs = I({ placeholder: 'ex. POBÈ', oninput: () => maj() });
+  const dep = h('select', { class: 'input', onchange: () => remplirCs() }, h('option', { value: '' }, '— Département —'), ...DEP.map(d => h('option', { value: d }, d)));
+  const cs = h('select', { class: 'input', onchange: () => maj() }, h('option', { value: '' }, '— d’abord le département —'));
+  const remplirCs = async () => { const m = await import('./premiere-connexion.js'), L = (await m.listeCirconscriptions()).filter(c => c.dep === String(dep.value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()); cs.replaceChildren(h('option', { value: '' }, dep.value ? '— Choisissez la circonscription —' : '— d’abord le département —'), ...L.map(c => h('option', { value: c.nom, 'data-code': c.code }, c.nom))); maj(); };
   const code = I({ placeholder: 'facultatif (ex. CS118)' }), zone = I({ type: 'number', min: '1', placeholder: 'ex. 3', oninput: () => maj() }), nom = I({}), pre = I({});
   const p1 = I({ type: 'password', autocomplete: 'new-password' }), p2 = I({ type: 'password', autocomplete: 'new-password' });
   const err = h('div', { role: 'alert', style: { color: 'var(--err)', minHeight: '1.2em', fontSize: '.85rem' } });
@@ -203,8 +205,8 @@ function accesCompte() {
         if (faible) { err.textContent = faible; return; }
         const users = await db.all('users');
         if (users.some(x => String(x.username).toLowerCase() === user)) { err.textContent = 'Ce compte existe déjà (identifiant : ' + user + '). Fermez cette fenêtre et connectez-vous.'; return; }
-        const cc = r === 'DDEMP' ? '' : (code.value.trim().toUpperCase() || 'CS-' + s);
-        const rec = { id: (crypto.randomUUID ? crypto.randomUUID() : 'u' + Date.now()), username: user, pwd: await hashPassword(p1.value), actif: true, mustChange: false, created: new Date().toISOString(), role: r, nom: nom.value.trim().toUpperCase(), prenoms: pre.value.trim(), departement: dep.value };
+        const cc = r === 'DDEMP' ? '' : (code.value.trim().toUpperCase() || (cs.selectedOptions[0] && cs.selectedOptions[0].dataset.code) || 'CS-' + s);
+        const rec = { id: (crypto.randomUUID ? crypto.randomUUID() : 'u' + Date.now()), username: user, pwd: await hashPassword(p1.value), actif: true, mustChange: false, created: new Date().toISOString(), role: r, nom: nom.value.trim().toUpperCase(), prenoms: pre.value.trim(), departement: dep.value, perimetreChoisi: true };
         if (r !== 'DDEMP') { rec.codeCs = cc; rec.nomCs = cs.value.trim().toUpperCase(); }
         if (r === 'CP') { rec.numZone = String(+zone.value); rec.codeZone = cc + '-ZP' + String(+zone.value).padStart(2, '0'); rec.codeCp = 'CP-' + (s || 'X') + '-' + (+zone.value); }
         await db.put('users', rec);
@@ -338,6 +340,7 @@ document.addEventListener('acces-refuse', () => {
 });
 
 async function start() {
+  { const pc = await import('./premiere-connexion.js'); if (pc.doitChoisir(session.user)) { pc.choisirPerimetre(session.user, () => start()); return; } }
   await activerPerimetre(creerPerimetre(session.user));   // espace de travail du CP : sa zone uniquement
   // référentiel des villages (js/choix.js) : département / commune par défaut des formulaires qui n'en ont pas
   const u0 = session.user || {};
@@ -349,6 +352,7 @@ async function start() {
   if (!location.hash || ((session.user.role === 'CP' || session.user.role === 'DOSP') && location.hash === '#/accueil' && !sessionStorage.getItem(CLE_SESSION + '-vu'))) history.replaceState(null, '', espaceDe(session.user));
   sessionStorage.setItem(CLE_SESSION + '-vu', '1');
   await route();
+  import('./views-ame.js').then(m => m.reclasserAuto(session.user)).then(n => { if (n) toast(n + ' agent(s) AME reclassé(s) selon la règle ACDPCTD (voir « Reclassement AME → ACDPCTD »).'); }).catch(() => { });
   if (session.user.mustChange) setTimeout(() => import('./views-admin.js').then(m => m.changePasswordDialog(session.user, true)), 400);
   // copies de sauvegarde automatiques sur l'appareil (instantanés) et rappel d'export hebdomadaire
   if (window.SauvegardeAuto && !window.__sauvegardeAuto) {
