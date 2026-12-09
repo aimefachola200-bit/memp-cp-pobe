@@ -12,7 +12,7 @@ import { APP } from './config.js';
 
 const CLS = ['CI', 'CP', 'CE1', 'CE2', 'CM1', 'CM2'], EM = ['pet', 'gra'];
 const LIB = { pet: 'Petits', gra: 'Grands', CI: 'CI', CP: 'CP', CE1: 'CE1', CE2: 'CE2', CM1: 'CM1', CM2: 'CM2' };
-const STAT = [['FE', 'Fonctionnaires de l’État (FE)'], ['ACDPE', 'ACDPE'], ['AME', 'AME'], ['ACDPCTD', 'ACDPCTD (AME)'], ['AUT', 'Autres (contractuels, bénévoles…)']];
+const STAT = [['FE', 'Fonctionnaires de l’État (FE)'], ['ACDPE', 'ACDPE'], ['ACDPCTD', 'ACDPCTD (AME)'], ['AUT', 'Autres (contractuels, bénévoles…)']];
 const ENSEIGNANT = /^(direct|adjoint|enseign|instit|educat)/;
 const estPrive = (s) => /priv/i.test(String(s?.secteur || ''));
 const ROMAIN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX'];
@@ -32,10 +32,10 @@ export function chiffresBase(schools, records, personnel, annee) {
     }
     let nb = 0;
     for (const p of personnel) if (p.schoolId === s.id && ENSEIGNANT.test(norm(p.fonction || ''))) {
-      nb++; const st = p.statut === 'FE' ? 'FE' : p.statut === 'ACDPE' ? 'ACDPE' : /ACDPCTD/.test(p.statut || '') ? 'ACDPCTD' : /AME/.test(p.statut || '') ? 'AME' : 'AUT';
+      nb++; const st = p.statut === 'FE' ? 'FE' : p.statut === 'ACDPE' ? 'ACDPE' : /ACDPCTD|AME/.test(p.statut || '') ? 'ACDPCTD' : 'AUT';
       add(`p.${sect}.${st}.${/^f/i.test(p.sexe || '') ? 'F' : /^m/i.test(p.sexe || '') ? 'H' : 'X'}`, 1);
     }
-    if (!nb && s.personnelFichier) { const pf = s.personnelFichier; for (const [st, k] of [['FE', 'FE'], ['ACDPE', 'ACDPE'], ['ACDPCTD', 'ACDPCTD'], ['AME', 'AME'], ['AUT', 'Autres']]) add(`p.${sect}.${st}.X`, n0(pf[k])); }
+    if (!nb && s.personnelFichier) { const pf = s.personnelFichier; for (const [st, k] of [['FE', 'FE'], ['ACDPE', 'ACDPE'], ['ACDPCTD', 'ACDPCTD'], ['ACDPCTD', 'AME'], ['AUT', 'Autres']]) add(`p.${sect}.${st}.X`, n0(pf[k])); }
   }
   return b;
 }
@@ -79,6 +79,7 @@ export async function render(id, ctx) {
   const LIGNES_P = [...STAT.map(([k, l]) => ({ k, l, saisie: true })), { k: 'ENS', l: 'Ensemble des enseignants', tot: true, gros: true }];
   function colonnes(bloc) { return bloc === 'e' ? ['G', 'F', 'T'] : ['H', 'F', 'X', 'T']; }
   const lab = (x) => (x === 'X' ? 'NR' : x);
+  const colsExp = (bloc) => colonnes(bloc).filter(c => c !== 'X');   // la colonne NR n'apparaît pas dans les fiches téléchargées
   const ENT = { pub: 'Public', pri: 'Privé', tot: 'Total (public + privé)' };
 
   const cellules = [];   // { el, bloc, sect, ligne, sex }
@@ -137,7 +138,7 @@ export async function render(id, ctx) {
   /* ---------- exports ---------- */
   const nomFic = () => clean(`Effectifs_${cs || 'CS'}_${portee === 'CS' ? 'CS' : 'ZP' + portee}_${annee}`);
   const ligneHtml = (bloc) => {
-    const L = (bloc === 'e' ? LIGNES_E : LIGNES_P), cols = colonnes(bloc);
+    const L = (bloc === 'e' ? LIGNES_E : LIGNES_P), cols = colsExp(bloc);
     const td = 'style="border:1px solid #444;padding:3px 5px;text-align:center"';
     let t = `<table style="border-collapse:collapse;width:100%;font-size:10pt"><thead><tr><th style="border:1px solid #444;padding:3px 5px;background:#e8f3ec" rowspan="2">${bloc === 'e' ? 'Apprenants' : 'Enseignants de la zone'}</th>` +
       ['pub', 'pri', 'tot'].map(s => `<th style="border:1px solid #444;padding:3px 5px;background:#e8f3ec" colspan="${cols.length}">${ENT[s]}</th>`).join('') + '</tr><tr>' +
@@ -164,7 +165,7 @@ export async function render(id, ctx) {
     for (const t of enTetes()) { ws.set(r, 0, t, r < 2 ? 'bold' : 'note'); ws.merge(r, 0, r, 9); r++; }
     r++;
     for (const bloc of ['e', 'p']) {
-      const cols = colonnes(bloc), L = (bloc === 'e' ? LIGNES_E : LIGNES_P);
+      const cols = colsExp(bloc), L = (bloc === 'e' ? LIGNES_E : LIGNES_P);
       const nc = cols.length; ws.set(r, 0, bloc === 'e' ? 'I. Effectifs des apprenants' : 'II. Effectif des enseignants', 'section'); ws.merge(r, 0, r, 3 * nc); r++;
       ws.set(r, 0, bloc === 'e' ? 'Apprenants' : 'Enseignants', 'th'); ws.merge(r, 0, r + 1, 0);
       ['pub', 'pri', 'tot'].forEach((s, i) => { ws.set(r, 1 + i * nc, ENT[s], 'th'); ws.merge(r, 1 + i * nc, r, nc + i * nc); cols.forEach((c, j) => ws.set(r + 1, 1 + i * nc + j, lab(c), 'th')); });
