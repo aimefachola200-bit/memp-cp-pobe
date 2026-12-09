@@ -430,3 +430,29 @@ html .pvs-form input, html .pvs-form select, html .pvs-form textarea, html .uas-
   table.g input, table.g textarea, table.g select { font-size: 16px; }
   table.g input[type=number], table.g input[inputmode=numeric], table.g input[inputmode=decimal] { width: 84px; }
 }
+/* 2953 */
+/* 2953 — Saisie compacte sur téléphone et colonnes figées (rubrique + premières colonnes) */
+@media (max-width:700px){
+  table.eff td.eff-l{min-width:104px;width:108px;max-width:128px;font-size:.72rem;line-height:1.2;padding:3px 4px;white-space:normal;overflow-wrap:anywhere}
+  table.eff th{font-size:.7rem;padding:3px 2px;white-space:normal}
+  table.eff td{min-width:36px;padding:1px}
+  table.eff input.eff-in{width:38px;min-width:0;padding:5px 1px;font-size:.8rem}
+  table.eff tr.eff-grp td{font-size:.74rem;padding:4px 6px;white-space:normal}
+  table.eff small.eff-pc{font-size:9px}
+  table.g td.lab{min-width:84px;max-width:118px;font-size:.74rem;line-height:1.2;white-space:normal;overflow-wrap:anywhere;padding:3px 4px}
+  table.g td{min-width:38px}
+  table.g th{padding:3px 2px;font-size:.72rem}
+  table.g input{padding:5px 1px;min-width:0;font-size:.82rem}
+  table.g input[type=number]{width:44px}
+  table.rc-t td.lib{white-space:normal;min-width:88px;max-width:126px;font-size:11px;line-height:1.2;padding:1px 3px}
+  table.rc-t input[type=text]{width:2.7em}
+  table.t td{padding:5px 6px}
+  table.t th{padding:6px 6px}
+  table.t.fixe1 thead th:first-child,table.t.fixe1 tbody td:first-child{min-width:96px;max-width:150px;white-space:normal;overflow-wrap:anywhere}
+}
+/* 2e ligne d'en-tête (G / F / T) : ne doit pas être figée à gauche */
+table.eff thead tr:not(:first-child) th:first-child,table.g thead tr:not(:first-child) th:first-child,table.rc-t thead tr:not(:first-child) th:first-child{position:static;z-index:auto}
+/* tableaux de liste sans colonne figée : la première colonne reste à gauche, l'en-tête reste visible */
+.tbl-wrap>table.t:not(.fixe1) tbody td:first-child{position:sticky;left:0;z-index:2;background:var(--card);box-shadow:1px 0 0 var(--line)}
+.tbl-wrap>table.t:not(.fixe1) thead th:first-child{position:sticky;left:0;z-index:7}
+@media (max-width:700px){.tbl-wrap>table.t:not(.fixe1) tbody td:first-child{max-width:130px;overflow-wrap:anywhere}}

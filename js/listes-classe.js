@@ -45,17 +45,23 @@
 .lc-act button{min-height:40px;padding:8px 12px;border-radius:8px;border:1px solid var(--lc-v);background:#fff;color:var(--lc-v);font:inherit;cursor:pointer}
 .lc-act button.p{background:var(--lc-v);color:#fff}
 .lc-tw{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e2e8f0;border-radius:8px;background:#fff}
-.lc-t{border-collapse:collapse;width:100%;min-width:760px;color:#1f2937}
+.lc-t{border-collapse:separate;border-spacing:0;width:100%;min-width:560px;color:#1f2937}
 .lc-t th{position:sticky;top:0;background:#e8f3ec;color:#14532d;text-align:left;padding:8px;font-weight:600;cursor:pointer;white-space:nowrap;border-bottom:1px solid #cbd5e1}
 .lc-t th[data-tri]::after{content:' \\2195';opacity:.35}
 .lc-t th.asc::after{content:' \\2191';opacity:1}.lc-t th.desc::after{content:' \\2193';opacity:1}
 .lc-t td{padding:7px 8px;border-bottom:1px solid #eef2f7;vertical-align:top}
 .lc-t tbody tr{cursor:pointer}.lc-t tbody tr:hover{background:#f8fafc}
 .lc-t td.c{text-align:center;width:44px}
+.lc-t th:nth-child(1),.lc-t td:nth-child(1){position:sticky;left:0;z-index:3;width:38px;min-width:38px;padding:7px 4px;text-align:center;background:#fff}
+.lc-t th:nth-child(2),.lc-t td:nth-child(2){position:sticky;left:38px;z-index:3;min-width:120px;max-width:150px;background:#fff;box-shadow:1px 0 0 #cbd5e1;overflow-wrap:anywhere}
+.lc-t th:nth-child(1),.lc-t th:nth-child(2){background:#e8f3ec;z-index:7}
+.lc-t tbody tr:hover td:nth-child(-n+2){background:#f8fafc}
 .lc-vide{padding:16px;color:#64748b}
 .lc-aide{color:#64748b;font-size:12.5px;margin:6px 0 0}
 @media (prefers-color-scheme:dark){.lc-barre select,.lc-barre input{background:#0f172a;color:#e2e8f0;border-color:#334155}.lc-tw{background:#0f172a;border-color:#334155}.lc-t{color:#e2e8f0}.lc-t th{background:#14301f;color:#bbf7d0;border-color:#334155}.lc-t td{border-color:#1e293b}.lc-t tbody tr:hover{background:#111827}.lc-compte span{background:#1e293b;color:#e2e8f0}.lc-cours button,.lc-act button{background:#0f172a}}
-@media (max-width:600px){.lc-barre select{flex:1 1 100%}}`;
+@media (max-width:600px){.lc-barre select{flex:1 1 100%}}
+@media (prefers-color-scheme:dark){.lc-t td:nth-child(-n+2){background:#0f172a}.lc-t th:nth-child(-n+2){background:#14301f}.lc-t tbody tr:hover td:nth-child(-n+2){background:#111827}}
+html[data-theme=dark] .lc-t td:nth-child(-n+2){background:#0f172a}html[data-theme=dark] .lc-t th:nth-child(-n+2){background:#14301f}`;
 
   function h(tag, attrs, ...enfants) {
     const e = document.createElement(tag);
@@ -163,7 +169,7 @@
         A.excelAgents ? h('button', { type: 'button', 'data-lc': 'excel-agents', title: 'Personnel en activité de l’école, modèle « Mes agents » d’EducMaster', onclick: () => A.excelAgents({ ecole: ecoleCourante() }) }, 'Excel EducMaster (agents)') : null,
         h('button', { type: 'button', 'data-lc': 'excel', onclick: () => excel() }, A.excelEducmaster ? 'Excel liste de classe (lisible)' : 'Télécharger Excel'),
         h('button', { type: 'button', 'data-lc': 'imprimer', onclick: () => sortie('imprimer') }, 'Imprimer'));
-      const tw = h('div', { class: 'lc-tw' });
+      const tw = h('div', { class: 'lc-tw tbl-wrap' });
       racine.append(coursEl, barre, compte, act, tw,
         h('p', { class: 'lc-aide' }, effectifs ? 'Effectifs déclarés par école (fiches d’effectifs) ; touchez une école pour ouvrir sa fiche. Lecture seule.'
           : 'Lecture seule : les inscriptions se font dans la rubrique habituelle. Touchez un élève pour ouvrir sa fiche ; touchez un titre de colonne pour trier.'));

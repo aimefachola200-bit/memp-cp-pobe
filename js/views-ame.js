@@ -1,6 +1,6 @@
 /* République du Bénin — MEMP — Reclassement des AME en ACDPCTD (AME).
-   Règle : sont classés ACDPCTD (AME) les agents entrés en service en 2019, 2020 ou 2021, ainsi que tous ceux qui ont 30 ans et plus ;
-   les promotions de 2022 à 2026 de moins de 30 ans restent AME. Les agents sans date connue ne sont pas touchés. Chaque ligne peut être
+   Règle : sont classés ACDPCTD (AME) les agents entrés en service en 2019, 2020 ou 2021 ET âgés de 30 ans et plus (les deux conditions à la fois) ;
+   tous les autres restent AME. Les agents dont une des deux dates manque ne sont pas touchés. Chaque ligne peut être
    corrigée à la main (la correction est mémorisée et jamais écrasée par la règle).   Conception : Maître Aimé FACHOLA */
 import { h, toast, confirmBox, norm } from './util.js';
 import { db } from './db.js';
@@ -18,25 +18,23 @@ export function ageDe(p, ref = new Date()) {
 /** Proposition de la règle : { cat, motif } ou null si les dates manquent */
 export function proposer(p, ref = new Date()) {
   const an = annee(p.date_prise_service), age = ageDe(p, ref);
-  if (an == null && age == null) return null;
-  if (an != null && an >= 2019 && an <= 2021) return { cat: ACD, motif: `Promotion ${an}` };
-  if (age != null && age >= 30) return { cat: ACD, motif: `${age} ans (30 ans et plus)` };
-  if (an != null && an >= 2022) return { cat: AME, motif: `Promotion ${an}${age != null ? ', ' + age + ' ans' : ''}` };
-  return an != null || age != null ? { cat: AME, motif: age != null ? `${age} ans, service ${an || '?'}` : `Service ${an}` } : null;
+  if (an == null || age == null) return null;   // une date manque : l'agent n'est pas touché
+  if (an >= 2019 && an <= 2021 && age >= 30) return { cat: ACD, motif: `Service ${an} et ${age} ans (les deux conditions)` };
+  return { cat: AME, motif: an < 2019 || an > 2021 ? `Service ${an} (hors 2019-2021)` : `${age} ans (moins de 30 ans)` };
 }
 const concerne = (p) => p.statut === AME || p.statut === ACD;
 
 /** Application automatique de la règle (une seule fois par appareil) sur les agents non corrigés à la main. */
 export async function reclasserAuto(u) {
-  if (await db.setting('ame-reclasse-2952')) return 0;
+  if (await db.setting('ame-reclasse-2953')) return 0;
   const ag = (await db.all('personnel')).filter(p => concerne(p) && !p.statutManuel), out = [];
-  for (const p of ag) { const r = proposer(p); if (r && r.cat !== p.statut) out.push({ ...p, statut: r.cat, statutAuto: 'ame-2952' }); }
+  for (const p of ag) { const r = proposer(p); if (r && r.cat !== p.statut) out.push({ ...p, statut: r.cat, statutAuto: 'ame-2953' }); }
   if (out.length) { await db.putMany('personnel', out); await addLog(u, { action: 'Reclassement AME → ACDPCTD', target: `${out.length} agent(s)` }); }
-  await db.setting('ame-reclasse-2952', true); return out.length;
+  await db.setting('ame-reclasse-2953', true); return out.length;
 }
 
 export async function render(id, ctx) {
-  const u = ctx.user; ctx.title('Reclassement AME → ACDPCTD (AME)', 'Règle automatique et correction manuelle : promotions 2019-2021 et 30 ans et plus = ACDPCTD (AME) ; promotions 2022-2026 de moins de 30 ans = AME');
+  const u = ctx.user; ctx.title('Reclassement AME → ACDPCTD (AME)', 'Règle automatique et correction manuelle : service en 2019-2021 ET 30 ans et plus (les deux à la fois) = ACDPCTD (AME) ; tous les autres = AME');
   const etat = new Map(); let rows = [];
   const zone = h('div'); ctx.el.append(h('div', { class: 'card' }, h('p', 'Chaque ligne propose une catégorie d’après la date de première prise de service et l’âge. Vous pouvez changer la catégorie à la main : votre choix est mémorisé et la règle ne le modifie plus. Cliquez ensuite sur « Enregistrer ».')), zone);
   const filtre = h('select', { class: 'search', onchange: () => dessiner() }, [['tous', 'Tous les agents AME / ACDPCTD'], ['chg', 'Changements proposés'], ['sans', 'Dates manquantes'], ['man', 'Corrigés à la main']].map(([v, l]) => h('option', { value: v }, l)));
@@ -50,7 +48,7 @@ export async function render(id, ctx) {
     const nA = rows.filter(({ p }) => p.statut === ACD).length, nM = rows.filter(({ p }) => p.statut === AME).length;
     zone.replaceChildren(
       h('p', h('b', rows.length + ' agent(s)'), ` — actuellement : ${nA} ACDPCTD (AME), ${nM} AME · ${rows.filter(({ p, r }) => r && r.cat !== p.statut && !p.statutManuel).length} changement(s) proposé(s)`), h('p', 'Afficher : ', filtre),
-      h('div', { style: { overflowX: 'auto' } }, h('table', { class: 'table' }, h('thead', h('tr', ['Nom et prénoms', 'École', 'Âge', 'Prise de service', 'Catégorie actuelle', 'Proposition de la règle', 'Catégorie retenue'].map(t => h('th', t)))),
+      h('div', { class: 'tbl-wrap' }, h('table', { class: 't fixe1' }, h('thead', h('tr', ['Nom et prénoms', 'École', 'Âge', 'Prise de service', 'Catégorie actuelle', 'Proposition de la règle', 'Catégorie retenue'].map(t => h('th', t)))),
         h('tbody', L.length ? L.map(({ p, r }) => {
           const sel = h('select', { class: 'search', onchange: (e) => { etat.set(p.id, e.target.value); } }, [[ACD, 'ACDPCTD (AME)'], [AME, 'AME']].map(([v, l]) => h('option', { value: v, selected: etat.get(p.id) === v }, l)));
           return h('tr', h('td', `${p.nom || ''} ${p.prenoms || ''}`), h('td', p.ecole || ''), h('td', ageDe(p) ?? '—'), h('td', p.date_prise_service || '—'), h('td', p.statut === ACD ? 'ACDPCTD (AME)' : 'AME'),
