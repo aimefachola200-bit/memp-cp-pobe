@@ -62,10 +62,7 @@ export async function render(id, ctx) {
   const SECT = ['pub', 'pri'];
   function val(bloc, sect, ligne, sex) {
     if (sect === 'tot') return val(bloc, 'pub', ligne, sex) + val(bloc, 'pri', ligne, sex);
-    if (sex === 'T') {
-      const x = bloc === 'e' ? 0 : (ligne === 'ENS' ? SECTLIGNES_X(sect) : (base[`p.${sect}.${ligne}.X`] || 0));
-      return val(bloc, sect, ligne, bloc === 'e' ? 'G' : 'H') + val(bloc, sect, ligne, 'F') + x;
-    }
+    if (sex === 'T') return colonnes(bloc).filter(c => c !== 'T').reduce((a, c) => a + val(bloc, sect, ligne, c), 0);
     if (bloc === 'e') {
       if (ligne === 'EM') return EM.reduce((a, c) => a + val('e', sect, c, sex), 0);
       if (ligne === 'EP') return CLS.reduce((a, c) => a + val('e', sect, c, sex), 0);
@@ -73,7 +70,6 @@ export async function render(id, ctx) {
     } else if (ligne === 'ENS') return STAT.reduce((a, [st]) => a + val('p', sect, st, sex), 0);
     return brut(`${bloc}.${sect}.${ligne}.${sex}`);
   }
-  const SECTLIGNES_X = (sect) => STAT.reduce((a, [st]) => a + (base[`p.${sect}.${st}.X`] || 0), 0);
 
   /* ---------- structure des deux tableaux ---------- */
   const LIGNES_E = [
@@ -81,23 +77,24 @@ export async function render(id, ctx) {
     { grp: 'Écoles primaires' }, ...CLS.map(c => ({ k: c, l: LIB[c], saisie: true })), { k: 'EP', l: 'Ensemble des écoles primaires', tot: true },
     { k: 'ALL', l: 'Ensemble EM + EP', tot: true, gros: true }];
   const LIGNES_P = [...STAT.map(([k, l]) => ({ k, l, saisie: true })), { k: 'ENS', l: 'Ensemble des enseignants', tot: true, gros: true }];
-  const colonnes = (bloc) => (bloc === 'e' ? ['G', 'F', 'T'] : ['H', 'F', 'T']);
+  function colonnes(bloc) { return bloc === 'e' ? ['G', 'F', 'T'] : ['H', 'F', 'X', 'T']; }
+  const lab = (x) => (x === 'X' ? 'NR' : x);
   const ENT = { pub: 'Public', pri: 'Privé', tot: 'Total (public + privé)' };
 
   const cellules = [];   // { el, bloc, sect, ligne, sex }
   function tableau(bloc) {
-    const L = bloc === 'e' ? LIGNES_E : LIGNES_P, cols = colonnes(bloc), nb = 1 + 9;
+    const L = bloc === 'e' ? LIGNES_E : LIGNES_P, cols = colonnes(bloc), nb = 1 + 3 * cols.length;
     const th = (t, x = {}) => h('th', x, t);
     const thead = h('thead',
-      h('tr', th(bloc === 'e' ? 'Apprenants' : 'Enseignants de la zone', { rowspan: 2 }), ...['pub', 'pri', 'tot'].map(s => th(ENT[s], { colspan: 3 }))),
-      h('tr', ...['pub', 'pri', 'tot'].flatMap(() => cols.map(c => th(c)))));
+      h('tr', th(bloc === 'e' ? 'Apprenants' : 'Enseignants de la zone', { rowspan: 2 }), ...['pub', 'pri', 'tot'].map(s => th(ENT[s], { colspan: cols.length }))),
+      h('tr', ...['pub', 'pri', 'tot'].flatMap(() => cols.map(c => th(lab(c))))));
     const tbody = h('tbody', L.map(r => {
       if (r.grp) return h('tr', { class: 'eff-grp' }, h('td', { colspan: nb }, r.grp));
       const tds = ['pub', 'pri', 'tot'].flatMap(s => cols.map(x => {
         const feuille = r.saisie && s !== 'tot' && x !== 'T';
         if (feuille) {
           const cle = `${bloc}.${s}.${r.k}.${x}`;
-          const inp = h('input', { class: 'eff-in', type: 'text', inputmode: 'numeric', value: String(val(bloc, s, r.k, x)), 'aria-label': `${r.l} ${ENT[s]} ${x}`,
+          const inp = h('input', { class: 'eff-in', type: 'text', inputmode: 'numeric', value: String(val(bloc, s, r.k, x)), 'aria-label': `${r.l} ${ENT[s]} ${lab(x)}`,
             onfocus: (e) => e.target.select(),
             oninput: (e) => { const t = e.target.value.replace(/[^\d]/g, ''); if (t !== e.target.value) e.target.value = t; corr[cle] = t === '' ? 0 : +t; inp.parentElement.classList.toggle('edite', (corr[cle] || 0) !== (base[cle] || 0)); majCalc(); sauver(); } });
           const td = h('td', { class: (cle in corr && corr[cle] !== (base[cle] || 0)) ? 'edite' : '' }, inp);
@@ -133,8 +130,8 @@ export async function render(id, ctx) {
       h('div', { class: 'card tabeff-ent' }, ...enTetes().map((t, i) => h(i < 2 ? 'div' : 'p', { style: { textAlign: 'center', fontWeight: i < 4 ? '700' : '400', margin: '2px 0', fontSize: i < 2 ? '.8rem' : '.92rem' } }, t))),
       h('p', { class: 'hint' }, `${nbEcoles} école(s) dont ${nbPriv} privée(s). Les chiffres viennent des fiches d’effectifs et du personnel déjà enregistrés ; touchez une case pour la corriger (case colorée = corrigée à la main). Les totaux se recalculent.`),
       h('div', { class: 'card eff-wrap' }, h('h4', 'I. Effectifs des apprenants (G = garçons, F = filles, T = total)'), tableau('e')),
-      h('div', { class: 'card eff-wrap' }, h('h4', 'II. Effectif des enseignants (H = hommes, F = femmes, T = total)'), tableau('p'),
-        h('p', { class: 'hint' }, 'Les enseignants dont le sexe n’est pas connu sont comptés dans le total (T) seulement.')));
+      h('div', { class: 'card eff-wrap' }, h('h4', 'II. Effectif des enseignants (H = hommes, F = femmes, NR = sexe non renseigné, T = total)'), tableau('p'),
+        h('p', { class: 'hint' }, 'NR : agents dont le sexe n’est pas renseigné dans le fichier du personnel ; H + F + NR = T. Vous pouvez corriger les cases H, F et NR.')));
   }
 
   /* ---------- exports ---------- */
@@ -143,10 +140,10 @@ export async function render(id, ctx) {
     const L = (bloc === 'e' ? LIGNES_E : LIGNES_P), cols = colonnes(bloc);
     const td = 'style="border:1px solid #444;padding:3px 5px;text-align:center"';
     let t = `<table style="border-collapse:collapse;width:100%;font-size:10pt"><thead><tr><th style="border:1px solid #444;padding:3px 5px;background:#e8f3ec" rowspan="2">${bloc === 'e' ? 'Apprenants' : 'Enseignants de la zone'}</th>` +
-      ['pub', 'pri', 'tot'].map(s => `<th style="border:1px solid #444;padding:3px 5px;background:#e8f3ec" colspan="3">${ENT[s]}</th>`).join('') + '</tr><tr>' +
-      ['pub', 'pri', 'tot'].map(() => cols.map(c => `<th style="border:1px solid #444;padding:3px 5px;background:#e8f3ec">${c}</th>`).join('')).join('') + '</tr></thead><tbody>';
+      ['pub', 'pri', 'tot'].map(s => `<th style="border:1px solid #444;padding:3px 5px;background:#e8f3ec" colspan="${cols.length}">${ENT[s]}</th>`).join('') + '</tr><tr>' +
+      ['pub', 'pri', 'tot'].map(() => cols.map(c => `<th style="border:1px solid #444;padding:3px 5px;background:#e8f3ec">${lab(c)}</th>`).join('')).join('') + '</tr></thead><tbody>';
     for (const r of L) {
-      if (r.grp) { t += `<tr><td colspan="10" style="border:1px solid #444;padding:3px 5px;background:#d9eadf;font-weight:bold">${ech(r.grp)}</td></tr>`; continue; }
+      if (r.grp) { t += `<tr><td colspan="${1 + 3 * cols.length}" style="border:1px solid #444;padding:3px 5px;background:#d9eadf;font-weight:bold">${ech(r.grp)}</td></tr>`; continue; }
       t += `<tr><td style="border:1px solid #444;padding:3px 5px;text-align:left${r.tot ? ';font-weight:bold' : ''}">${ech(r.l)}</td>` +
         ['pub', 'pri', 'tot'].map(s => cols.map(x => `<td ${td.replace('"', r.tot ? '"font-weight:bold;' : '"')}>${val(bloc, s, r.k, x)}</td>`).join('')).join('') + '</tr>';
     }
@@ -168,19 +165,19 @@ export async function render(id, ctx) {
     r++;
     for (const bloc of ['e', 'p']) {
       const cols = colonnes(bloc), L = (bloc === 'e' ? LIGNES_E : LIGNES_P);
-      ws.set(r, 0, bloc === 'e' ? 'I. Effectifs des apprenants' : 'II. Effectif des enseignants', 'section'); ws.merge(r, 0, r, 9); r++;
+      const nc = cols.length; ws.set(r, 0, bloc === 'e' ? 'I. Effectifs des apprenants' : 'II. Effectif des enseignants', 'section'); ws.merge(r, 0, r, 3 * nc); r++;
       ws.set(r, 0, bloc === 'e' ? 'Apprenants' : 'Enseignants', 'th'); ws.merge(r, 0, r + 1, 0);
-      ['pub', 'pri', 'tot'].forEach((s, i) => { ws.set(r, 1 + i * 3, ENT[s], 'th'); ws.merge(r, 1 + i * 3, r, 3 + i * 3); cols.forEach((c, j) => ws.set(r + 1, 1 + i * 3 + j, c, 'th')); });
+      ['pub', 'pri', 'tot'].forEach((s, i) => { ws.set(r, 1 + i * nc, ENT[s], 'th'); ws.merge(r, 1 + i * nc, r, nc + i * nc); cols.forEach((c, j) => ws.set(r + 1, 1 + i * nc + j, lab(c), 'th')); });
       r += 2;
       for (const l of L) {
-        if (l.grp) { ws.set(r, 0, l.grp, 'section'); ws.merge(r, 0, r, 9); r++; continue; }
+        if (l.grp) { ws.set(r, 0, l.grp, 'section'); ws.merge(r, 0, r, 3 * nc); r++; continue; }
         ws.set(r, 0, l.l, l.tot ? 'label' : 'td');
-        ['pub', 'pri', 'tot'].forEach((s, i) => cols.forEach((x, j) => ws.set(r, 1 + i * 3 + j, val(bloc, s, l.k, x), l.tot || s === 'tot' || x === 'T' ? 'calc' : 'tdn')));
+        ['pub', 'pri', 'tot'].forEach((s, i) => cols.forEach((x, j) => ws.set(r, 1 + i * nc + j, val(bloc, s, l.k, x), l.tot || s === 'tot' || x === 'T' ? 'calc' : 'tdn')));
         r++;
       }
       r++;
     }
-    ws.width(0, 34); for (let c = 1; c <= 9; c++) ws.width(c, 9);
+    ws.width(0, 34); for (let c = 1; c <= 12; c++) ws.width(c, 9);
     download(await b.toBlob(), nomFic() + '.xlsx');
   }
   ctx.actions([
