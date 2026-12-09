@@ -456,3 +456,10 @@ table.eff thead tr:not(:first-child) th:first-child,table.g thead tr:not(:first-
 .tbl-wrap>table.t:not(.fixe1) tbody td:first-child{position:sticky;left:0;z-index:2;background:var(--card);box-shadow:1px 0 0 var(--line)}
 .tbl-wrap>table.t:not(.fixe1) thead th:first-child{position:sticky;left:0;z-index:7}
 @media (max-width:700px){.tbl-wrap>table.t:not(.fixe1) tbody td:first-child{max-width:130px;overflow-wrap:anywhere}}
+/* 2954 */
+/* Les effectifs (CS et zones) */
+table.tabeff td.edite{background:#fff3b0}
+table.tabeff td.calc.gros{background:#d9eadf}
+table.tabeff input.eff-in{width:52px}
+@media (max-width:700px){table.tabeff input.eff-in{width:36px}table.tabeff td{min-width:34px}}
+.tabeff-ent{padding:8px}
