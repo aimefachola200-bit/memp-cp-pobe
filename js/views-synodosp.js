@@ -9,7 +9,7 @@
    Conception : Maître Aimé FACHOLA — Tél. +229 01 96 51 03 33 */
 import { h, uid, nowISO, toast, confirmBox, pickFile, readAsBuffer, readAsText, download, norm, currentSchoolYear } from './util.js';
 import { db } from './db.js';
-import { dataTable, formDialog, fieldEl } from './ui.js';
+import { dataTable, formDialog, fieldEl, COL_PHOTO } from './ui.js';
 import { scoped, inScope, addLog } from './data.js';
 import { calculerFiche, fmtIso, CATEGORIES, DIPLOMES } from './carriere.js';
 import { XlsxBook, readXlsx, parseCsv } from './xlsx.js';
@@ -36,6 +36,7 @@ const F_AGENT = [
   { k: 'fonction', l: 'Fonction / poste', t: 'select', options: FONCTIONS_DOSP, req: true, w: 'half' }, { k: 'statut', l: 'Catégorie', t: 'select', options: CATEGORIES, w: 'q' }, { k: 'grade', l: 'Grade (ex. B1-04)', t: 'text', w: 'q' },
   { k: 'indice_reel', l: 'Indice réel', t: 'number', w: 'third' }, { k: 'date_prise_service', l: 'Première prise de service', t: 'date', w: 'third' }, { k: 'date_service_ecole', l: 'Prise de fonction à la DOSP', t: 'date', w: 'third' },
   { k: 'diplome_academique', l: 'Diplôme académique', t: 'select', options: DIPLOMES, w: 'third' }, { k: 'diplome_pro', l: 'Diplôme professionnel (CAFCP : CP · CAIP : inspecteur)', t: 'text', w: 'third' }, { k: 'date_derniere_formation', l: 'Dernière formation (date)', t: 'date', w: 'third' },
+  { k: 'photo', l: "Photo d'identité (caméra ou fichier)", t: 'photo' },
   { k: 'obs', l: 'Observations', t: 'textarea' }];
 const COLS_AG = [{ k: 'matricule', l: 'Matricule' }, { k: 'nip', l: 'NIP' }, { k: 'nom', l: 'Nom', w: 110 }, { k: 'prenoms', l: 'Prénoms', w: 130 }, { k: 'sexe', l: 'Sexe' }, { k: 'fonction', l: 'Fonction / poste', w: 160 },
   { k: 'statut', l: 'Catégorie' }, { k: 'grade', l: 'Grade' }, { k: 'indice_reel', l: 'Indice' }, { k: 'date_naissance', l: 'Date de naissance' }, { k: 'date_prise_service', l: '1re prise de service' },
@@ -44,7 +45,7 @@ const COLS_AG = [{ k: 'matricule', l: 'Matricule' }, { k: 'nip', l: 'NIP' }, { k
 const SAISIS_AG = new Set(F_AGENT.map(f => f.k));
 const COLS_MB = [{ k: 'comite', l: 'Comité / instance', w: 200 }, { k: 'nom', l: 'Nom et prénoms', w: 170 }, { k: 'qualite', l: 'Qualité (président, membre…)', w: 140 }, { k: 'structure', l: "Structure d'origine", w: 140 }, { k: 'contact', l: 'Contact' }, { k: 'obs', l: 'Observations', w: 160 }];
 const F_MB = [{ k: 'comite', l: 'Comité / instance', t: 'select', options: COMITES, req: true }, { k: 'nom', l: 'Nom et prénoms', t: 'text', req: true, w: 'half' }, { k: 'qualite', l: 'Qualité', t: 'text', list: 'dl-qualite', w: 'half' },
-  { k: 'structure', l: "Structure d'origine", t: 'text', w: 'half' }, { k: 'contact', l: 'Contact', t: 'text', w: 'half' }, { k: 'obs', l: 'Observations', t: 'textarea' }];
+  { k: 'structure', l: "Structure d'origine", t: 'text', w: 'half' }, { k: 'contact', l: 'Contact', t: 'text', w: 'half' }, { k: 'photo', l: 'Photo du membre (caméra ou fichier)', t: 'photo' }, { k: 'obs', l: 'Observations', t: 'textarea' }];
 const COLS_ZN = [{ k: 'numero', l: 'N°' }, { k: 'nom', l: 'Zone pédagogique', w: 160 }, { k: 'cp', l: 'Conseiller pédagogique', w: 170 }, { k: 'cpTel', l: 'Contact CP' }, { k: 'ecoles', l: 'Écoles', num: true },
   { k: 'em', l: 'EM', num: true }, { k: 'ep', l: 'EP', num: true }, { k: 'pub', l: 'Publiques', num: true }, { k: 'priv', l: 'Privées', num: true }, { k: 'ups', l: 'UP', num: true }, { k: 'ens', l: 'Enseignants', num: true }, { k: 'ensF', l: 'dont F', num: true }];
 const COLS_EC = [{ k: 'zone', l: 'Zone', w: 110 }, { k: 'nom', l: 'École', w: 180 }, { k: 'cycle', l: 'Cycle' }, { k: 'secteur', l: 'Statut' }, { k: 'arrondissement', l: 'Arrondissement' }, { k: 'up', l: 'UP' },
@@ -210,7 +211,7 @@ async function synodosp(ctx) {
         h('div', { class: 'cards' }, nombres().map(([l, v]) => h('div', { class: 'stat' }, h('b', String(v)), h('span', l)))));
       ctx.actions([{ label: '\uE007 Enregistrer', kind: 'primary', show: peut, onClick: sauver }, ...act]);
     } else if (onglet === 'personnel') {
-      const t = dataTable({ columns: COLS_AG, rows: agents.map(ligneAg), onOpen: (r) => peut && editerAgent(agents.find(a => a.id === r.id)), pageSize: 100, empty: 'Aucun agent : touchez « Ajouter » ou « Importer Excel ».' });
+      const t = dataTable({ columns: [COL_PHOTO, ...COLS_AG], rows: agents.map(ligneAg), onOpen: (r) => peut && editerAgent(agents.find(a => a.id === r.id)), pageSize: 100, empty: 'Aucun agent : touchez « Ajouter » ou « Importer Excel ».' });
       rc(holder, t.el, h('p', { class: 'notes' }, 'Anciennetés au 31 décembre de la seconde année de l’année scolaire et départ à la retraite calculés comme dans SCOLARIS / GESCOL (A : 60 ans, B : 58 ans, C : 55 ans, 1er jour du trimestre suivant la naissance).'));
       ctx.actions([{ label: '\uE001 Ajouter', kind: 'primary', show: peut, onClick: () => editerAgent(null) }, { label: '\uE006 Modifier', show: peut, onClick: () => (t.selected ? editerAgent(agents.find(a => a.id === t.selected.id)) : toast('Touchez une ligne.', 'warn')) },
         { label: '\uE005 Retirer', show: peut, onClick: () => supprimer(t.selected, t.selected ? t.selected.nom : '') }, ...act]);
@@ -225,7 +226,7 @@ async function synodosp(ctx) {
           h('button', { class: 'btn', onclick: () => ctx.go('plandosp') }, "\uE02E Ouvrir le plan d'action")));
       ctx.actions(act);
     } else if (onglet === 'comites') {
-      const t = dataTable({ columns: COLS_MB, rows: membres, onOpen: (r) => peut && editerMembre(r), pageSize: 200, empty: 'Aucun membre : touchez « Ajouter » ou « Importer Excel ».' });
+      const t = dataTable({ columns: [COL_PHOTO, ...COLS_MB], rows: membres, onOpen: (r) => peut && editerMembre(r), pageSize: 200, empty: 'Aucun membre : touchez « Ajouter » ou « Importer Excel ».' });
       rc(holder, t.el, h('datalist', { id: 'dl-qualite' }, ['Président(e)', 'Vice-président(e)', 'Rapporteur', 'Secrétaire', 'Membre'].map(x => h('option', { value: x }))));
       ctx.actions([{ label: '\uE001 Ajouter', kind: 'primary', show: peut, onClick: () => editerMembre(null) }, { label: '\uE006 Modifier', show: peut, onClick: () => (t.selected ? editerMembre(t.selected) : toast('Touchez une ligne.', 'warn')) },
         { label: '\uE005 Retirer', show: peut, onClick: () => supprimer(t.selected, t.selected ? t.selected.nom : '') }, ...act]);

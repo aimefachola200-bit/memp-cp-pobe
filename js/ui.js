@@ -1,6 +1,7 @@
 /* République du Bénin — MEMP — Composants d'interface : grand tableau, formulaires, barre d'actions
    Conception : Maître Aimé FACHOLA */
 import { h, modal, norm, toast } from './util.js';
+import { openCamera, pickPhoto } from './camera.js';
 
 /** Grand tableau : recherche, tri, pagination, sélection d'une ligne */
 export function dataTable({ columns, rows = [], getId = (r) => r.id, onOpen, onSelect, pageSize = 50, empty = 'Aucune donnée.', totals = null, tools = [] }) {
@@ -57,11 +58,30 @@ export function dataTable({ columns, rows = [], getId = (r) => r.id, onOpen, onS
   return { el, setRows(r) { data = r; if (sel && !r.find(x => getId(x) === sel)) sel = null; draw(); }, get selected() { return sel ? data.find(r => getId(r) === sel) : null; }, get rows() { return data; }, get visible() { return filtered(); }, clearSel() { sel = null; draw(); } };
 }
 
+/** v2.9.53 : colonne « Photo » (miniature) des tableaux de personnel et de comités (affichage seulement, jamais dans les exports) */
+export const COL_PHOTO = { k: '_ph', l: 'Photo', w: 46, render: (r) => (r && r.photo ? h('img', { src: r.photo, alt: '', loading: 'lazy', style: { width: '30px', height: '38px', objectFit: 'cover', borderRadius: '3px', display: 'block' } }) : '') };
+
+/** Champ « photo » : prise de vue à la caméra (avant / arrière), choix d'un fichier ou retrait ; la valeur est une image JPEG (data-URL) */
+export function photoField(f, value, set, cls) {
+  const img = h('img', { alt: 'Photo', style: { width: '90px', height: '112px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#f1f5f9' } });
+  const vide = h('span', { class: 'muted' }, 'Aucune photo');
+  const maj = (d) => { value = d || ''; set(value); if (d) img.src = d; img.style.display = d ? 'block' : 'none'; vide.style.display = d ? 'none' : ''; };
+  if (value) img.src = value;
+  img.style.display = value ? 'block' : 'none'; vide.style.display = value ? 'none' : '';
+  const btn = (txt, fn) => h('button', { type: 'button', class: 'btn sm', onclick: fn }, txt);
+  const barre = h('div', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px' } },
+    btn('\uE03C Caméra', () => openCamera({ title: f.l || 'Photo', onCapture: (d) => maj(d) })),
+    btn('\uE046 Fichier', async () => { const p = await pickPhoto(); if (p && p[0]) maj(p[0].data); }),
+    btn('Retirer', () => maj('')));
+  return h('label', { class: cls + ' c12' }, h('span', f.l), h('div', {}, img, vide), barre);
+}
+
 /** Construit les contrôles d'un champ de formulaire */
 export function fieldEl(f, value, onInput) {
   const cls = 'field' + (f.t === 'check' ? ' check' : '') + (f.ro ? ' ro' : '');
   let input;
   const set = (v) => onInput && onInput(f.k, v);
+  if (f.t === 'photo') return photoField(f, value, set, cls);
   const attrs = { id: 'f-' + f.k, name: f.k, disabled: f.ro && f.t !== 'text' && f.t !== 'number' };
   if (f.t === 'select') {
     input = h('select', { ...attrs, onchange: (e) => set(e.target.value) }, h('option', { value: '' }, '—'), (f.options || []).map(o => h('option', { value: o.v ?? o, selected: (o.v ?? o) === value }, o.l ?? o)));

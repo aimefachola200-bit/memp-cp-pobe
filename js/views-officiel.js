@@ -4,7 +4,7 @@
 import { h, uid, nowISO, toast, modal, confirmBox, pickFile, readAsBuffer, readAsText, download, norm, fmtDate, today, clean } from './util.js';
 import { calculerFiche, lireDate, fmtIso, fmtJour, fmtDuree, ANCIENNETES, CATEGORIES, DIPLOMES } from './carriere.js';
 import { db } from './db.js';
-import { dataTable, formDialog, fieldEl } from './ui.js';
+import { dataTable, formDialog, fieldEl, COL_PHOTO } from './ui.js';
 import { scoped, inScope, addLog, cleGroupe, libGroupe, ordreGroupe, modeGroupeDefaut } from './data.js';
 import { listToXlsx, listToPdf } from './export.js';
 import { readXlsx, parseCsv, XlsxBook } from './xlsx.js';
@@ -225,7 +225,7 @@ async function personnel(ctx, vueInitiale) {
     if (vue === 'carriere') return drawCarriere(rows);
     if (vue === 'stats') return drawStats(rows);
     if (vue === 'cours') return drawCours(rows, gs);
-    if (!t) { t = dataTable({ columns: COLS, rows, onOpen: () => modifier(), pageSize: 50, empty: 'Aucun agent ici. Touchez « Ajouter » ou « Importer Excel ».' }); rc(holder, t.el); } else t.setRows(rows);
+    if (!t) { t = dataTable({ columns: [COL_PHOTO, ...COLS], rows, onOpen: () => modifier(), pageSize: 50, empty: 'Aucun agent ici. Touchez « Ajouter » ou « Importer Excel ».' }); rc(holder, t.el); } else t.setRows(rows);
     const f = rows.filter(p => p.sexe === 'F').length;
     ctx.status(`${rows.length} agent(s) dont ${f} femme(s) — ${rows.filter(p => /^Directeur/.test(p.fonction)).length} directeur(s)/directrice(s) — ${rows.filter(p => p.alerteRetraite).length} départ(s) à la retraite dans les 2 ans — ${rows.filter(p => p.incomplet).length} dossier(s) incomplet(s)`);
     actionsListe();
@@ -430,6 +430,7 @@ async function personnel(ctx, vueInitiale) {
     { k: 'visite_aptitude', l: "Visite d'aptitude", t: 'select', options: OUI_NON, w: 'q' }, { k: 'visite_aptitude_note', l: 'Note (/20)', t: 'number', w: 'q' }, { k: 'visites_cp', l: 'Visites du CP', t: 'number', w: 'q' }, { k: 'visites_ccs', l: 'Visites du CCS', t: 'number', w: 'q' },
     { k: 'participation_up', l: "Participation à l'UP (%)", t: 'number', w: 'third' }, { k: 'note_evaluation', l: "Note d'évaluation (/20)", t: 'number', w: 'third' }, { k: 'cours_tenus', l: 'Cours tenu(s)', t: 'text', w: 'third' },
     { k: 'date_derniere_formation', l: 'Date de la dernière formation', t: 'date', w: 'half' }, { k: 'gestion_collegiale', l: 'Gestion collégiale (responsabilités)', t: 'text', w: 'half' },
+    { k: 'photo', l: "Photo d'identité (caméra ou fichier)", t: 'photo' },
     { k: 'obs', l: 'Observations', t: 'textarea' }];
   const valider = (v) => {
     for (const k of ['indice_paye', 'indice_reel', 'diplome_academique_annee', 'ceap_annee', 'cap_annee', 'visites_cp', 'visites_ccs']) if (v[k] !== undefined && v[k] !== '' && !(Number.isInteger(+v[k]) && +v[k] >= 0)) return `Valeur invalide : ${k.replace(/_/g, ' ')}`;
