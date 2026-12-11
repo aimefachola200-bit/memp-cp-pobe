@@ -274,6 +274,16 @@
    "fichier": "docs/reference/themes_UP_CP_FG_2026-2027.pdf",
    "description": "Document original de référence utilisé par SCOLARIS et GESCOL (téléchargé à la première ouverture, puis disponible hors ligne).",
    "enLigne": true
+  },
+  {
+   "id": "examens-professionnels",
+   "titre": "Réussir les examens professionnels de l'enseignement : méthodes et sujets corrigés",
+   "cycle": "Enseignants",
+   "pages": 61,
+   "format": "PDF",
+   "fichier": "docs/examens_professionnels_methodes.pdf",
+   "description": "CEAP, CAP, CAFCP, CAIP, CAPES, BAPES, CAPET, BABET : méthodes détaillées (dissertation, résumé, étude de cas, fiche de leçon, rapport, oral, épreuves techniques), 29 sujets rédigés avec corrigés types, citations d'auteurs, glossaire et 25 plans de corrigés.",
+   "groupe": "Préparation aux examens professionnels (guide du candidat)"
   }
  ],
  "integres": [
