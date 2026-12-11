@@ -460,6 +460,35 @@ async function personnel(ctx, vueInitiale) {
     const s = sel(); if (!s || !(await confirmBox(`Supprimer « ${s.nom} ${s.prenoms || ''} » (${s.ecole || ''}) ?`, 'Supprimer', true))) return;
     await db.del('personnel', s.id); await addLog(u, { action: 'Suppression agent', target: `${s.nom} ${s.prenoms || ''}` }); t.clearSel(); toast('Agent supprimé.'); draw();
   }
+  async function supprimerPlusieurs() {
+    const rows = (t && t.visible) ? t.visible.slice() : [];
+    if (!rows.length) { toast('Aucun agent à sélectionner.'); return; }
+    const coche = new Set(); let q = '';
+    const cpt = h('b', '0'), liste = h('div', { class: 'sel-multi', style: { maxHeight: '52vh', overflow: 'auto', border: '1px solid var(--bordure, #ccd)', borderRadius: '6px' } });
+    const vis = () => rows.filter(p => !q || norm(`${p.nom || ''} ${p.prenoms || ''} ${p.ecole || ''} ${p.fonction || ''}`).includes(norm(q)));
+    const dessiner = () => {
+      cpt.textContent = String(coche.size);
+      liste.replaceChildren(...vis().map(p => h('label', { style: { display: 'flex', gap: '8px', alignItems: 'center', padding: '6px 8px', borderBottom: '1px solid rgba(128,128,128,.2)', cursor: 'pointer' } },
+        h('input', { type: 'checkbox', checked: coche.has(p.id), onchange: (e) => { if (e.target.checked) coche.add(p.id); else coche.delete(p.id); cpt.textContent = String(coche.size); } }),
+        h('span', null, h('b', `${(p.nom || '').toUpperCase()} ${p.prenoms || ''}`), ` — ${p.fonction || ''}${p.ecole ? ' · ' + p.ecole : ''}`))));
+      if (!liste.children.length) liste.append(h('p', { class: 'notes', style: { padding: '8px' } }, 'Aucun agent ne correspond à la recherche.'));
+    };
+    const recherche = h('input', { class: 'search', type: 'search', placeholder: 'Rechercher dans la liste…', 'aria-label': 'Rechercher', oninput: (e) => { q = e.target.value; dessiner(); } });
+    const tout = h('button', { class: 'btn', type: 'button', onclick: () => { vis().forEach(p => coche.add(p.id)); dessiner(); } }, 'Tout cocher (liste affichée)');
+    const rien = h('button', { class: 'btn', type: 'button', onclick: () => { coche.clear(); dessiner(); } }, 'Tout décocher');
+    dessiner();
+    modal({ title: 'Sélection multiple — supprimer plusieurs agents', wide: true,
+      body: h('div', h('p', { class: 'notes' }, 'Cochez les agents à supprimer (onglet et filtres en cours), puis touchez « Supprimer la sélection ».'),
+        h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', margin: '6px 0' } }, recherche, tout, rien), liste, h('p', null, 'Agents cochés : ', cpt, ' sur ', String(rows.length))),
+      actions: [{ label: 'Annuler' }, { label: 'Supprimer la sélection', kind: 'danger', keepOpen: true, onClick: async (e, close) => {
+        if (!coche.size) { toast('Aucun agent coché.'); return false; }
+        if (!(await confirmBox(`Supprimer définitivement ${coche.size} agent(s) ?`, 'Supprimer', true))) return false;
+        const noms = [];
+        for (const p of rows) if (coche.has(p.id)) { await db.del('personnel', p.id); noms.push(`${p.nom} ${p.prenoms || ''}`.trim()); }
+        await addLog(u, { action: 'Suppression multiple agents', target: `${noms.length} agent(s)`, comment: noms.slice(0, 20).join(', ') });
+        if (t) t.clearSel(); toast(`${noms.length} agent(s) supprimé(s).`); close(); draw();
+      } }] });
+  }
   function ficheCarriere() {
     const s = sel(); if (!s) return;
     const L = (l, v) => v ? h('tr', h('th', l), h('td', v)) : null;
@@ -542,7 +571,7 @@ async function personnel(ctx, vueInitiale) {
   const pourExport = (rows) => rows.map(p => ({ ...p, psTxt: fmtIso(p.date_prise_service), depTxt: fmtIso(p.date_service_dep), ecoleTxt: fmtIso(p.date_service_ecole), ancDep: p.ancTxt.departement, manque: p.manquants.join(', ') }));
   function actionsListe() {
     ctx.actions([
-      { label: '\uE001 Ajouter', kind: 'primary', onClick: ajouter }, { label: '\uE029 Saisie par école (tableau)', onClick: async () => { await db.setting('saisie-onglet', 'personnel'); ctx.go('saisie'); } }, { label: '\uE006 Modifier', onClick: modifier }, { label: '\uE005 Supprimer', onClick: supprimer }, { label: '\uE012 Fiche de carrière', onClick: ficheCarriere },
+      { label: '\uE001 Ajouter', kind: 'primary', onClick: ajouter }, { label: '\uE029 Saisie par école (tableau)', onClick: async () => { await db.setting('saisie-onglet', 'personnel'); ctx.go('saisie'); } }, { label: '\uE006 Modifier', onClick: modifier }, { label: '\uE005 Supprimer', onClick: supprimer }, { label: '\uE005 Sélection multiple (supprimer plusieurs)', title: 'Cocher plusieurs agents et les supprimer en une fois', onClick: supprimerPlusieurs }, { label: '\uE012 Fiche de carrière', onClick: ficheCarriere },
       { label: '\uE02C Attribuer une zone', title: 'Agents sans zone (Personnel de la CS) : choisir leur zone', onClick: attribuerZone, show: u.role !== 'CP' },
       { label: '\uE00A Importer Excel', title: 'Fichier du personnel (cahier de contrôle DDEMP, fichiers FE / ACDPE, ou fiche au format EducMaster) : complète matricules, dates, téléphones…', onClick: importer },
       { label: '\uE00D Fiche d’importation (EducMaster)', title: 'Modèle Excel à remplir ou à coller depuis EducMaster, puis à importer', onClick: modeleEducMaster },
