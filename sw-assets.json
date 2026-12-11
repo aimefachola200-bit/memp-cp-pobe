@@ -1,5 +1,5 @@
 {
- "version": "a23975472164",
+ "version": "a23975472164i",
  "files": [
   "./",
   "LISEZ-MOI.pdf",
@@ -82,6 +82,7 @@
   "js/graphiques.js",
   "js/guide-contenu.js",
   "js/guide.js",
+  "js/icone-perso.js",
   "js/icones.js",
   "js/integre.js",
   "js/listes-classe.js",

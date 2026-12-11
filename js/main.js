@@ -240,10 +240,12 @@ function shell() {
     if (n.g) nav.appendChild(h('div', { class: 'grp' }, n.g));
     nav.appendChild(h('button', { 'data-r': n.id, onclick: () => { location.hash = '#/' + n.id; document.body.classList.remove('nav-open'); } }, h('span', { class: 'ic' }, n.ic), n.id === 'espace' && u.role === 'CP' ? `Mon espace CP — zone ${u.numZone || ''}` : n.t));
   });
+  try { if (window.IconePerso) window.IconePerso.pour(u.codeCp || u.username); } catch { /* icone personnalisee facultative */ }
   const side = h('aside', { class: 'sidebar', id: 'sidebar' },
     h('div', { class: 'sb-head' }, h('img', { src: 'assets/armoiries.png', alt: 'Armoiries du Bénin' }), h('b', VARIANT.profil === 'dosp' ? 'APPLICATION DOSP' : 'APPLICATION CP'), h('span', 'MEMP — RÉPUBLIQUE DU BÉNIN')),
     nav,
     h('div', { class: 'sb-foot' }, h('span', { class: 'who' }, `\uE01D ${u.prenoms || ''} ${u.nom || u.username}`, h('br'), h('small', ROLES[u.role] + (u.codeZone ? ' · ' + u.codeZone : u.codeCs ? ' · ' + u.codeCs : ''))),
+      h('button', { class: 'btn sm', title: 'Choisir la couleur, le sigle et la mention de l’icône de mon application', onclick: () => window.IconePerso && window.IconePerso.ouvrir({ cle: u.codeCp || u.username, numZone: u.numZone, nomCs: u.nomCs }) }, 'Icône de l’application'),
       VARIANT.integre ? h('a', { class: 'btn sm', href: retourEduGestion() }, '← Retour à ÉduGestion') : h('button', { class: 'btn sm', onclick: logout }, 'Se déconnecter'), h('div', { style: { fontSize: '.68rem', opacity: .8, marginTop: '8px' } }, CREDIT)));
   const main = h('div', { class: 'main' },
     h('header', { class: 'topbar' }, h('button', { class: 'icon-btn burger', 'aria-label': 'Menu', onclick: (e) => { e.stopPropagation(); document.body.classList.toggle('nav-open'); } }, '\uE03E'), h('div', { class: 'grow bh-titre' }, h('strong', VARIANT.profil === 'dosp' ? 'Application DOSP' : APP.name), h('small', `${ROLES[u.role] || ''}${u.codeCs ? ' · ' + u.codeCs : ''} · ${currentSchoolYear()}`)), h('span', { class: 'bh-user' }, `${u.prenoms || ''} ${u.nom || u.username}`.trim()), VARIANT.integre ? h('a', { class: 'btn sm no-print', href: retourEduGestion(), title: 'Revenir à ÉduGestion Pro', style: { whiteSpace: 'nowrap', marginLeft: '8px' } }, '← ÉduGestion') : null),
