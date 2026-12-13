@@ -45,3 +45,6 @@ self.addEventListener('fetch', (event) => {
     }
   })());
 });
+
+// mise a jour automatique : la page peut demander l'activation immediate de la nouvelle version
+self.addEventListener('message', (e) => { if (e.data === 'SKIP_WAITING') self.skipWaiting(); });
