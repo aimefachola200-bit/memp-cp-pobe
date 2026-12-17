@@ -34,7 +34,9 @@ export async function shrink(src, { mirror = false } = {}) {
   const k = Math.min(1, MAX / Math.max(w, hgt)), W = Math.round(w * k), H = Math.round(hgt * k);
   const c = h('canvas', { width: W, height: H }), g = c.getContext('2d');
   if (mirror) { g.translate(W, 0); g.scale(-1, 1); }
-  draw(g, W, H); return c.toDataURL('image/jpeg', 0.8);
+  draw(g, W, H);
+  if (window.FondPhoto) FondPhoto.appliquer(c);
+  return c.toDataURL('image/jpeg', 0.8);
 }
 
 /** Sélection d'une photo depuis la galerie ou l'appareil natif (secours si getUserMedia indisponible) */
@@ -79,7 +81,7 @@ export function openCamera({ onCapture, title = 'Appareil photo' } = {}) {
       h('button', { class: 'btn', onclick: flip, title: 'Basculer caméra avant / arrière' }, '\uE058 Avant ⇄ Arrière'),
       h('button', { class: 'btn primary cam-snap', onclick: snap }, '\uE03C Prendre la photo'),
       h('button', { class: 'btn', onclick: async () => { for (const p of await pickPhoto(facing === 'user' ? 'user' : 'environment')) { count++; await onCapture(p.data, p.facing); } } }, '\uE045 Photo native'),
-      h('button', { class: 'btn', onclick: async () => { for (const p of await pickPhoto()) { count++; shots.append(h('img', { src: p.data, alt: '' })); await onCapture(p.data, 'galerie'); } } }, '\uE046 Galerie')), shots),
+      h('button', { class: 'btn', onclick: async () => { for (const p of await pickPhoto()) { count++; shots.append(h('img', { src: p.data, alt: '' })); await onCapture(p.data, 'galerie'); } } }, '\uE046 Galerie'), ...(window.FondPhoto ? [FondPhoto.element()] : [])), shots),
     actions: [{ label: 'Terminer', kind: 'primary' }] });
   start(); return m;
 }
