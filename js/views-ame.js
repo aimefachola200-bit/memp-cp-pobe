@@ -1,5 +1,5 @@
 /* République du Bénin — MEMP — Reclassement des AME en ACDPCTD (AME).
-   Règle : sont classés ACDPCTD (AME) les agents entrés en service en 2019, 2020 ou 2021, OU âgés de 35 ans et plus (seuil modifiable : onglet « Régularisation » ; une seule des deux
+   Règle : sont classés ACDPCTD (AME) les agents de la promotion 2019 OU âgés de 35 ans et plus, quelle que soit leur promotion (seuil modifiable : onglet « Régularisation » ; une seule des deux
    conditions suffit) ; tous les autres restent AME. Les agents sans aucune date connue ne sont pas touchés. Chaque ligne peut être
    corrigée à la main (la correction est mémorisée et jamais écrasée par la règle).   Conception : Maître Aimé FACHOLA */
 import { h, toast, confirmBox, norm } from './util.js';
@@ -21,21 +21,21 @@ export function ageDe(p, ref = new Date()) {
 /** Proposition de la règle : { cat, motif } ou null si les dates manquent */
 export function proposer(p, ref = new Date()) {
   const an = annee(p.date_prise_service), age = ageDe(p, ref);
-  if (an == null && age == null) return null;   // aucune date : l'agent n'est pas touché
-  if (an != null && an >= 2019 && an <= 2021) return { cat: ACD, motif: `Promotion ${an}` };
+  if (an == null && age == null) return null;   // aucune date : l'agent n'est pas touche
+  if (an === 2019) return { cat: ACD, motif: `Promotion ${an}` };
   if (age != null && age >= seuilAge) return { cat: ACD, motif: `${age} ans (${seuilAge} ans et plus)` };
-  return { cat: AME, motif: `${an != null ? 'Service ' + an : 'Service ?'}${age != null ? ', ' + age + ' ans' : ''} (ni 2019-2021 ni ${seuilAge} ans)` };
+  return { cat: AME, motif: `${an != null ? 'Service ' + an : 'Service ?'}${age != null ? ', ' + age + ' ans' : ''} (ni la promotion 2019 ni ${seuilAge} ans)` };
 }
 const concerne = (p) => p.statut === AME || p.statut === ACD;
 
 /** Application automatique de la règle (une seule fois par appareil) sur les agents non corrigés à la main. */
 export async function reclasserAuto(u) {
   await chargerSeuil();
-  if (await db.setting('ame-reclasse-2968')) return 0;
+  if (await db.setting('ame-reclasse-3008')) return 0;
   const ag = (await db.all('personnel')).filter(p => concerne(p) && !p.statutManuel), out = [];
-  for (const p of ag) { const r = proposer(p); if (r && r.cat !== p.statut) out.push({ ...p, statut: r.cat, statutAuto: 'ame-2968' }); }
+  for (const p of ag) { const r = proposer(p); if (r && r.cat !== p.statut) out.push({ ...p, statut: r.cat, statutAuto: 'ame-3008' }); }
   if (out.length) { await db.putMany('personnel', out); await addLog(u, { action: 'Reclassement AME → ACDPCTD', target: `${out.length} agent(s)` }); }
-  await db.setting('ame-reclasse-2968', true); return out.length;
+  await db.setting('ame-reclasse-3008', true); return out.length;
 }
 
 /** Régularisation : réapplique la règle (avec le seuil d'âge en vigueur) aux agents non corrigés à la main ; renvoie le nombre d'agents changés */
@@ -48,7 +48,7 @@ export async function regulariser(u, ag) {
 
 export async function render(id, ctx) {
   await chargerSeuil();
-  const u = ctx.user; ctx.title('Reclassement AME → ACDPCTD (AME)', 'Règle automatique et correction manuelle : service en 2019-2021 OU 35 ans et plus (seuil modifiable) = ACDPCTD (AME) ; tous les autres = AME (modifiable agent par agent)');
+  const u = ctx.user; ctx.title('Reclassement AME → ACDPCTD (AME)', 'Règle automatique et correction manuelle : promotion 2019 OU 35 ans et plus (seuil modifiable) = ACDPCTD (AME) ; tous les autres = AME (modifiable agent par agent)');
   const etat = new Map(); let rows = [];
   const zone = h('div'); ctx.el.append(h('div', { class: 'card' }, h('p', 'Chaque ligne propose une catégorie d’après la date de première prise de service et l’âge. Vous pouvez changer la catégorie à la main : votre choix est mémorisé et la règle ne le modifie plus. Cliquez ensuite sur « Enregistrer ».')), zone);
   const filtre = h('select', { class: 'search', onchange: () => dessiner() }, [['tous', 'Tous les agents AME / ACDPCTD'], ['chg', 'Changements proposés'], ['sans', 'Dates manquantes'], ['man', 'Corrigés à la main']].map(([v, l]) => h('option', { value: v }, l)));
@@ -87,8 +87,8 @@ export async function render(id, ctx) {
   const majInfo = () => { const L = bientot(); info.replaceChildren(h('p', h('b', `${L.length} agent(s)`), ` changeront de catégorie dans les 12 mois à venir (seuil de ${seuilAge} ans).`), L.length ? h('ul', L.slice(0, 60).map(({ p, b }) => h('li', `${p.nom || ''} ${p.prenoms || ''} — ${p.ecole || ''} → ${b.cat === ACD ? 'ACDPCTD (AME)' : 'AME'}`))) : ''); };
   const pan = h('div', { class: 'card' },
     h('h3', 'Régularisation selon l’âge'),
-    h('p', 'Règle : promotions 2019 à 2021, ou âge égal ou supérieur au seuil ci-dessous (35 ans par défaut) = ACDPCTD (AME) ; les autres = AME. Les agents dont la catégorie a été corrigée à la main (✎) ne sont jamais modifiés. Quand l’âge change ou qu’un agent atteint le seuil, régularisez ici.'),
-    h('p', 'Âge minimum (hors promotions 2019-2021) : ', champ, ' ans'),
+    h('p', 'Règle : promotion 2019, ou âge égal ou supérieur au seuil ci-dessous (35 ans par défaut, toutes promotions) = ACDPCTD (AME) ; les autres = AME. Les agents dont la catégorie a été corrigée à la main (✎) ne sont jamais modifiés. Quand l’âge change ou qu’un agent atteint le seuil, régularisez ici.'),
+    h('p', 'Âge minimum (hors promotion 2019) : ', champ, ' ans'),
     h('p', h('button', { class: 'btn', onclick: async () => {
       const v = +champ.value; if (!(v >= 18 && v <= 70)) return toast('Âge invalide (entre 18 et 70 ans).', 'warn');
       await db.setting('ame-age-seuil', v); await chargerSeuil(); await charger(); majInfo(); toast(`Seuil enregistré : ${seuilAge} ans.`);
