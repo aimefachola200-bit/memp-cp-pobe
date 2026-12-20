@@ -71,7 +71,7 @@ async function rup(ctx) {
 
   async function dessiner() {
     const M = membresUP(agents, ETAT.up), S = await seancesDe(u, ETAT.up, ETAT.an), st = statistiques(M, S);
-    barre.replaceChildren(h('div', { class: 'tabs no-print' }, [['membres', 'Membres de l’UP'], ['seances', 'Animation pédagogique'], ['participation', 'Participation']]
+    barre.replaceChildren(h('div', { class: 'tabs no-print' }, [['membres', 'Membres de l’UP'], ['seances', 'Animation pédagogique'], ['participation', 'Participation'], ['syntheses', 'Synthèses des évaluations']]
       .map(([k, l]) => h('button', { class: 'tab' + (k === ETAT.onglet ? ' on' : ''), onclick: () => { ETAT.onglet = k; dessiner(); } }, l))));
     zone.replaceChildren();
     if (ETAT.onglet === 'membres') zone.append(card('Membres de l’UP « ' + ETAT.up + ' » (' + M.length + ')',
@@ -84,6 +84,7 @@ async function rup(ctx) {
         cells: [dateFr(s.date), s.theme || '', s.type || '', s.prevue ? 'oui' : 'non', s.executee ? 'oui' : 'non', s.nb + ' / ' + M.length, fpct(s.taux)],
         actions: [['Émarger / signer', () => emarger(u, s, M, dessiner)], ['Modifier', () => formSeance(u, s, dessiner)], ['Feuille (PDF)', async () => download(await emargementPdf(u, ETAT.up, s, lignesDe(s, M), s.obsRup, s.sigRup), clean('Emargement_' + (s.date || '')) + '.pdf')],
           ['Supprimer', async () => { if (await confirmBox('Supprimer cette séance ?', 'Supprimer', true)) { await db.del('dosp', s.id); dessiner(); } }]] }))) : h('p', {}, 'Aucune séance pour cette année.')));
+    else if (ETAT.onglet === 'syntheses') await vueSyntheses(u, zone, schools, dessiner);
     else zone.append(card('Participation',
       h('p', {}, `Activités prévues : ${st.prev} — exécutées : ${st.exec} — taux d’exécution : ${fpct(st.tauxExec)} — participation moyenne : ${fpct(st.tauxPart)}`),
       h('button', { class: 'btn', onclick: async () => download(await bilanPdf(u, ETAT.up, ETAT.an, st, M.length), clean('Bilan_UP_' + ETAT.up) + '.pdf') }, '\uE008 Bilan (PDF)'),
@@ -213,6 +214,122 @@ async function bilanPdf(u, up, an, st, nM) {
   pdf.space(8); pdf.heading('Participation de chaque enseignant');
   pdf.table({ widths: [0.5, 3, 3, 1, 1, 1, 1.2], head: ['N°', 'Nom et prénoms', 'École', 'Prés.', 'Abs. mot.', 'Abs. s. mot.', 'Particip.'].map((t, i) => ({ t, c: i, s: 1, r: 0, rs: 1 })), headRows: 1,
     rows: st.parMembre.map((m, i) => [String(i + 1), m.nom, m.ecole, String(m.presences), String(m.abs_motivees), String(m.abs_sans), fpct(m.taux)]), size: 7.5 });
+  return pdfBlob(await pdf.finish());
+}
+
+
+/* ---------------------------------------------------------------- synthèses des évaluations de l'UP (canevas CS / DDEMP)
+   Chaque école de l'UP remet ses chiffres par cours et par épreuve ; l'UP les cumule, calcule maîtrise partielle, pourcentages,
+   « à renforcer » (Maths / Français), analyse et actions envisagées (modifiables), et dresse le bilan à envoyer à la CS. */
+const EPREUVES = [['comm_orale', 'Communication orale (CO)', 'francais'], ['comprehension', 'Compréhension de l’écrit (CE)', 'francais'], ['expression_ecrite', 'Expression écrite (EE)', 'francais'],
+  ['dictee', 'Dictée', 'francais'], ['maths', 'Mathématiques', 'maths'], ['est', 'EST', ''], ['es', 'ES', ''], ['ea_vivant', 'EA — arts vivants', ''], ['ea_plastique', 'EA — arts plastiques', ''], ['eps', 'EPS', ''], ['anglais', 'Anglais', '']];
+const PERIODES_EV = [['E1', 'Évaluation d’étape n° 1'], ['E2', 'Évaluation d’étape n° 2'], ['E3', 'Évaluation d’étape n° 3'], ['CERT', 'Évaluation certificative'], ['BLANC', 'Examen blanc du CEP']];
+const COURS_EV = ['CI', 'CP', 'CE1', 'CE2', 'CM1', 'CM2'];
+const nn = (v) => { const x = parseInt(v, 10); return Number.isFinite(x) && x > 0 ? x : 0; };
+const z3 = () => ({ G: 0, F: 0, T: 0 });
+const tx = (a, d) => (d ? Math.round(1000 * a / d) / 10 : null);
+let SYN = { per: 'E1', cours: '', ecole: '' };
+
+const recsEval = async (u, up, an, per) => (await db.all('dosp')).filter(r => r.kind === 'rupeval' && r.up === up && r.annee === an && r.per === per && (u.role === 'ADMIN' || r.codeCs === u.codeCs || r.by === u.username));
+
+/** Cumule les relevés des écoles de l'UP pour une évaluation (et un cours, ou tous). */
+export function cumuler(recs, cours) {
+  const R = recs.filter(r => !cours || r.cours === cours);
+  const par = EPREUVES.map(([k, lib, fam]) => {
+    const ins = z3(), comp = z3(), att = z3();
+    R.forEach(r => { const m = (r.mat || {})[k]; if (!m || !(nn(m.cG) + nn(m.cF))) return;
+      ins.G += nn(r.ins && r.ins.G); ins.F += nn(r.ins && r.ins.F); comp.G += nn(m.cG); comp.F += nn(m.cF); att.G += nn(m.aG); att.F += nn(m.aF); });
+    [ins, comp, att].forEach(o => { o.T = o.G + o.F; });
+    const part = { G: comp.G - att.G, F: comp.F - att.F, T: comp.T - att.T }, taux = { G: tx(att.G, comp.G), F: tx(att.F, comp.F), T: tx(att.T, comp.T) };
+    return { k, lib, fam, ins, comp, part, att, taux, renforcer: comp.T > 0 && taux.T < 50 };
+  }).filter(r => r.comp.T > 0);
+  const parCours = COURS_EV.map(c => {
+    const ins = z3(), comp = z3(), att = z3();
+    recs.filter(r => r.cours === c).forEach(r => { ins.G += nn(r.ins && r.ins.G); ins.F += nn(r.ins && r.ins.F); const g = r.glob || {}; comp.G += nn(g.cG); comp.F += nn(g.cF); att.G += nn(g.aG); att.F += nn(g.aF); });
+    [ins, comp, att].forEach(o => { o.T = o.G + o.F; });
+    return { cours: c, ins, comp, att, taux: { G: tx(att.G, comp.G), F: tx(att.F, comp.F), T: tx(att.T, comp.T) } };
+  });
+  const tot = { cours: 'TOTAL', ins: z3(), comp: z3(), att: z3() };
+  parCours.forEach(r => ['G', 'F', 'T'].forEach(k => { tot.ins[k] += r.ins[k]; tot.comp[k] += r.comp[k]; tot.att[k] += r.att[k]; }));
+  tot.taux = { G: tx(tot.att.G, tot.comp.G), F: tx(tot.att.F, tot.comp.F), T: tx(tot.att.T, tot.comp.T) };
+  return { par, parCours, tot, nb: R.length };
+}
+/** Analyse et actions envisagées proposées d'après les résultats (le RUP peut les modifier). */
+export function analyseAuto(sy) {
+  const m = sy.par.filter(r => r.taux.T !== null);
+  if (!m.length) return { analyse: 'Aucun résultat saisi pour cette évaluation.', actions: '' };
+  const an = [], ac = [], tri = m.slice().sort((a, b) => a.taux.T - b.taux.T), g = sy.tot.taux;
+  if (g.T !== null) an.push(`Taux global de réussite : ${fpct(g.T)} (garçons ${fpct(g.G)}, filles ${fpct(g.F)}).`);
+  an.push(`Discipline la mieux réussie : ${tri[tri.length - 1].lib} (${fpct(tri[tri.length - 1].taux.T)}) ; la plus faible : ${tri[0].lib} (${fpct(tri[0].taux.T)}).`);
+  m.filter(r => r.renforcer).forEach(r => ac.push(`Renforcer les capacités des apprenants en ${r.lib} (${fpct(r.taux.T)}) : remédiation, exercices d’entraînement et suivi des élèves en difficulté.`));
+  const cons = m.filter(r => !r.renforcer && r.taux.T < 60); if (cons.length) ac.push('Consolider les acquis en ' + cons.map(r => `${r.lib} (${fpct(r.taux.T)})`).join(', ') + '.');
+  m.filter(r => r.taux.G !== null && r.taux.F !== null && Math.abs(r.taux.G - r.taux.F) >= 10).forEach(r => {
+    an.push(`Écart entre les sexes en ${r.lib} : garçons ${fpct(r.taux.G)}, filles ${fpct(r.taux.F)}.`);
+    ac.push(`Réduire l’écart de réussite en ${r.lib} : encourager les ${r.taux.F < r.taux.G ? 'filles' : 'garçons'} et varier les méthodes.`);
+  });
+  return { analyse: an.join('\n'), actions: ac.join('\n') };
+}
+
+async function vueSyntheses(u, zone, schools, redessiner) {
+  const eUP = schools.filter(s => s.up === ETAT.up).sort((a, b) => fr(a.nom, b.nom));
+  if (!SYN.ecole || !eUP.some(s => s.id === SYN.ecole)) SYN.ecole = eUP[0] ? eUP[0].id : '';
+  const sel = (lib, opts, val, on) => h('label', { class: 'field' }, h('span', lib), h('select', { class: 'input', onchange: (e) => on(e.target.value) }, opts.map(([v, l]) => h('option', { value: v, selected: v === val }, l))));
+  const recs = await recsEval(u, ETAT.up, ETAT.an, SYN.per), cours = SYN.cours || 'CI';
+  zone.append(card('', h('div', { style: { display: 'flex', gap: '12px', flexWrap: 'wrap' } },
+    sel('Évaluation', PERIODES_EV, SYN.per, (v) => { SYN.per = v; redessiner(); }),
+    sel('Cours (saisie)', COURS_EV.map(c => [c, c]), cours, (v) => { SYN.cours = v; redessiner(); }),
+    sel('École (saisie)', eUP.map(s => [s.id, s.nom]), SYN.ecole, (v) => { SYN.ecole = v; redessiner(); }))));
+  /* --- saisie d'une école --- */
+  const ecole = eUP.find(s => s.id === SYN.ecole);
+  if (ecole) {
+    const ex = recs.find(r => r.schoolId === ecole.id && r.cours === cours) || {}, V = { ins: { ...(ex.ins || {}) }, glob: { ...(ex.glob || {}) }, mat: JSON.parse(JSON.stringify(ex.mat || {})) };
+    const inp = (obj, k) => h('input', { class: 'input', type: 'number', min: '0', style: { width: '70px' }, value: obj[k] ?? '', oninput: (e) => { obj[k] = e.target.value; } });
+    zone.append(card(`Saisie — ${ecole.nom} — ${cours}`, h('p', { class: 'notes' }, 'Chaque école remet ses chiffres par cours ; les pourcentages et les maîtrises partielles se calculent seuls.'),
+      h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Épreuve', 'Composés G', 'Composés F', 'Seuil atteint G', 'Seuil atteint F'].map(t => h('th', {}, t)))),
+        h('tbody', {}, [h('tr', {}, h('td', {}, h('b', 'Inscrits')), h('td', {}, inp(V.ins, 'G')), h('td', {}, inp(V.ins, 'F')), h('td'), h('td')),
+          ...EPREUVES.map(([k, lib]) => { V.mat[k] = V.mat[k] || {}; return h('tr', {}, h('td', {}, lib), ['cG', 'cF', 'aG', 'aF'].map(c => h('td', {}, inp(V.mat[k], c)))); }),
+          h('tr', {}, h('td', {}, h('b', 'Résultat global (ont atteint le seuil de réussite)')), h('td', {}, inp(V.glob, 'cG')), h('td', {}, inp(V.glob, 'cF')), h('td', {}, inp(V.glob, 'aG')), h('td', {}, inp(V.glob, 'aF')))]))),
+      h('div', { class: 'actionbar' }, h('button', { class: 'btn primary', onclick: async () => {
+        for (const [k] of EPREUVES) { const m = V.mat[k]; if (nn(m.aG) > nn(m.cG) || nn(m.aF) > nn(m.cF)) return toast('Incohérence en « ' + EPREUVES.find(e => e[0] === k)[1] + ' » : plus de reçus que de composés.', 'warn'); if (nn(m.cG) > nn(V.ins.G) || nn(m.cF) > nn(V.ins.F)) return toast('Incohérence en « ' + EPREUVES.find(e => e[0] === k)[1] + ' » : plus de composés que d’inscrits.', 'warn'); }
+        await db.put('dosp', { ...(ex.id ? ex : { id: uid(), kind: 'rupeval', up: ETAT.up, annee: ETAT.an, per: SYN.per, schoolId: ecole.id, ecole: ecole.nom, cours, ...base(u) }), ins: V.ins, glob: V.glob, mat: V.mat, maj: nowISO() });
+        toast('Chiffres de l’école enregistrés.'); redessiner(); } }, 'Enregistrer'))));
+  }
+  /* --- synthèse de l'UP --- */
+  const voir = SYN.vue || '', sy = cumuler(recs, voir), auto = analyseAuto(sy);
+  const sv = (await db.all('dosp')).find(r => r.kind === 'rupsynth' && r.up === ETAT.up && r.annee === ETAT.an && r.per === SYN.per && (r.cours || '') === voir) || {};
+  const an = h('textarea', { class: 'input', rows: 4 }, sv.analyse !== undefined ? sv.analyse : auto.analyse), ac = h('textarea', { class: 'input', rows: 4 }, sv.actions !== undefined ? sv.actions : auto.actions);
+  const ecolesOK = new Set(recs.filter(r => !voir || r.cours === voir).map(r => r.schoolId));
+  zone.append(card('Synthèse de l’UP « ' + ETAT.up + ' »',
+    sel('Afficher', [['', 'Tous les cours'], ...COURS_EV.map(c => [c, c])], voir, (v) => { SYN.vue = v; redessiner(); }),
+    h('p', { class: 'notes' }, `Écoles ayant remis leurs chiffres : ${ecolesOK.size} / ${eUP.length}` + (eUP.length > ecolesOK.size ? ' — manquantes : ' + eUP.filter(s => !ecolesOK.has(s.id)).map(s => s.nom).join(', ') : '')),
+    sy.nb ? h('div', {}, tableauSynth(sy), h('label', { class: 'field' }, h('span', 'Analyse (modifiable)'), an), h('label', { class: 'field' }, h('span', 'Actions envisagées (modifiable)'), ac),
+      h('div', { class: 'actionbar' },
+        h('button', { class: 'btn primary', onclick: async () => { await db.put('dosp', { ...(sv.id ? sv : { id: uid(), kind: 'rupsynth', up: ETAT.up, annee: ETAT.an, per: SYN.per, cours: voir, ...base(u) }), analyse: an.value, actions: ac.value, maj: nowISO() }); toast('Analyse enregistrée.'); } }, 'Enregistrer l’analyse'),
+        h('button', { class: 'btn', onclick: async () => { if (sv.id) await db.del('dosp', sv.id); redessiner(); } }, 'Régénérer l’analyse'),
+        h('button', { class: 'btn', onclick: async () => download(await synthPdf(ETAT.up, ETAT.an, PERIODES_EV.find(p => p[0] === SYN.per)[1], voir, sy, an.value, ac.value), clean('Synthese_' + ETAT.up + '_' + SYN.per + (voir ? '_' + voir : '')) + '.pdf') }, '\uE008 PDF (canevas)'))) : h('p', {}, 'Aucun chiffre saisi pour cette évaluation.')));
+}
+const l3 = (o) => [o.G, o.F, o.T], q3 = (o) => [fpct(o.G), fpct(o.F), fpct(o.T)];
+function tableauSynth(sy) {
+  const th = (t, o = {}) => h('th', o, t);
+  return h('div', {}, h('h4', 'Résultats par épreuve'), h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' }, h('thead', {},
+    h('tr', {}, th('Épreuves', { rowspan: 2 }), ...['Inscrits', 'Ont composé', 'Seuil non atteint', 'Seuil atteint', '% de réussite'].map(t => th(t, { colspan: 3 })), th('À renforcer', { colspan: 2 })),
+    h('tr', {}, ...Array(5).fill(['G', 'F', 'T']).flat().map(t => th(t)), th('Maths'), th('Français'))),
+  h('tbody', {}, sy.par.map(r => h('tr', {}, h('td', {}, r.lib), ...[...l3(r.ins), ...l3(r.comp), ...l3(r.part), ...l3(r.att), ...q3(r.taux)].map(v => h('td', {}, String(v))), h('td', {}, r.renforcer && r.fam === 'maths' ? 'X' : ''), h('td', {}, r.renforcer && r.fam === 'francais' ? 'X' : '')))))),
+  h('h4', 'Résultats globaux par cours'), h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Cours', ...['Inscrits', 'Ont composé', 'Seuil atteint', '% réussite'].flatMap(t => [t + ' G', t + ' F', t + ' T'])].map(t => th(t)))),
+    h('tbody', {}, [...sy.parCours, sy.tot].map(r => h('tr', {}, h('td', {}, r.cours), ...[...l3(r.ins), ...l3(r.comp), ...l3(r.att), ...q3(r.taux)].map(v => h('td', {}, String(v)))))))));
+}
+async function synthPdf(up, an, lib, cours, sy, analyse, actions) {
+  const pdf = await enteteDoc('SYNTHÈSE DE L’ÉVALUATION — ' + lib.toUpperCase(), `UP « ${up} » — Cours : ${cours || 'tous'} — Année scolaire ${an}`, 'landscape');
+  const head = [[{ t: 'ÉPREUVES', c: 0, s: 1, r: 0, rs: 2 }, ...['INSCRITS', 'ONT COMPOSÉ', 'SEUIL NON ATTEINT', 'SEUIL ATTEINT', '% DE RÉUSSITE'].map((t, i) => ({ t, c: 1 + 3 * i, s: 3, r: 0, rs: 1 })), { t: 'À RENFORCER', c: 16, s: 2, r: 0, rs: 1 }],
+    [...Array(5).fill(['G', 'F', 'T']).flat().map((t, i) => ({ t, c: 1 + i, s: 1, r: 1, rs: 1 })), { t: 'Maths', c: 16, s: 1, r: 1, rs: 1 }, { t: 'Français', c: 17, s: 1, r: 1, rs: 1 }]].flat();
+  pdf.table({ widths: [3.4, ...Array(15).fill(0.75), 0.9, 1], headRows: 2, head, size: 6.5,
+    rows: sy.par.map(r => [r.lib, ...l3(r.ins), ...l3(r.comp), ...l3(r.part), ...l3(r.att), ...q3(r.taux), r.renforcer && r.fam === 'maths' ? 'X' : '', r.renforcer && r.fam === 'francais' ? 'X' : ''].map(String)) });
+  pdf.space(8); pdf.heading('Résultats globaux par cours');
+  pdf.table({ widths: [1.2, ...Array(12).fill(0.8)], head: ['Cours', ...['Inscrits', 'Composé', 'Seuil atteint', '% réussite'].flatMap(t => [t + ' G', t + ' F', t + ' T'])].map((t, i) => ({ t, c: i, s: 1, r: 0, rs: 1 })), headRows: 1, size: 6.5,
+    rows: [...sy.parCours, sy.tot].map(r => [r.cours, ...l3(r.ins), ...l3(r.comp), ...l3(r.att), ...q3(r.taux)].map(String)) });
+  pdf.space(8); pdf.heading('Analyse'); pdf.text(analyse || '—', { size: 9, gap: 3 });
+  pdf.space(6); pdf.heading('Actions envisagées'); pdf.text(actions || '—', { size: 9, gap: 3 });
+  pdf.space(10); pdf.text('Le RUP', { align: 'right', bold: true, size: 9 });
   return pdfBlob(await pdf.finish());
 }
 
