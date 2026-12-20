@@ -72,7 +72,7 @@ async function rup(ctx) {
   async function dessiner() {
     if (ETAT.up === '*') { barre.replaceChildren(); zone.replaceChildren(await vueEnsemble(u, ups, agents, schools)); return; }
     const M = membresUP(agents, ETAT.up), S = await seancesDe(u, ETAT.up, ETAT.an), st = statistiques(M, S);
-    barre.replaceChildren(h('div', { class: 'tabs no-print' }, [['membres', 'Membres de l’UP'], ['seances', 'Animation pédagogique'], ['participation', 'Participation'], ['syntheses', 'Synthèses des évaluations'], ['epreuves', 'Épreuves de l’UP']]
+    barre.replaceChildren(h('div', { class: 'tabs no-print' }, [['membres', 'Membres de l’UP'], ['seances', 'Animation pédagogique'], ['participation', 'Participation'], ['syntheses', 'Synthèses des évaluations'], ['epreuves', 'Épreuves de l’UP'], ['bilan', 'Bilan et perspectives']]
       .map(([k, l]) => h('button', { class: 'tab' + (k === ETAT.onglet ? ' on' : ''), onclick: () => { ETAT.onglet = k; dessiner(); } }, l))));
     zone.replaceChildren();
     if (ETAT.onglet === 'membres') zone.append(card('Membres de l’UP « ' + ETAT.up + ' » (' + M.length + ')',
@@ -86,6 +86,7 @@ async function rup(ctx) {
         actions: [['Émarger / signer', () => emarger(u, s, M, dessiner)], ['Modifier', () => formSeance(u, s, dessiner)], ['Feuille (PDF)', async () => download(await emargementPdf(u, ETAT.up, s, lignesDe(s, M), s.obsRup, s.sigRup), clean('Emargement_' + (s.date || '')) + '.pdf')],
           ['Supprimer', async () => { if (await confirmBox('Supprimer cette séance ?', 'Supprimer', true)) { await db.del('dosp', s.id); dessiner(); } }]] }))) : h('p', {}, 'Aucune séance pour cette année.')));
     else if (ETAT.onglet === 'epreuves') await vueEpreuves(u, zone, dessiner);
+    else if (ETAT.onglet === 'bilan') await vueBilan(u, zone, dessiner);
     else if (ETAT.onglet === 'syntheses') await vueSyntheses(u, zone, schools, dessiner);
     else zone.append(card('Participation',
       h('p', {}, `Activités prévues : ${st.prev} — exécutées : ${st.exec} — taux d’exécution : ${fpct(st.tauxExec)} — participation moyenne : ${fpct(st.tauxPart)}`),
@@ -315,6 +316,97 @@ async function vueEpreuves(u, zone, redessiner) {
       h('button', { class: 'btn', onclick: () => jeu(true) }, 'Imprimer les corrigés'),
       h('button', { class: 'btn', onclick: ouvrir }, 'Ouvrir / modifier dans Pédagogie'),
       h('button', { class: 'btn', onclick: recap }, '\uE008 Épreuves retenues (PDF)'))));
+}
+
+/* ---------------------------------------------------------------- bilan et perspectives de l'UP
+   Suggestions d'animations d'après les résultats par discipline ; thèmes de l'année suivante ; résultats de fin d'année
+   (passage, examen blanc, CEP). Genres « rupthemes » et « rupfin » du magasin « dosp ». */
+const SUGG = {
+  comm_orale: ['Communication orale : conduire la situation de départ et l’oral en classe', 'Jeux de rôles et dialogues pour faire parler tous les apprenants'],
+  comprehension: ['Compréhension de l’écrit : démarche d’une séquence de lecture', 'Questionnement d’un texte : items de compréhension, de langue et d’appréciation'],
+  expression_ecrite: ['Production d’écrits : de la phrase au texte, avec la grille critériée', 'Remédiation en expression écrite à partir des productions des apprenants'],
+  dictee: ['Dictée : préparation, correction collective et remédiation orthographique', 'Grammaire et orthographe en situation : accords et conjugaison'],
+  maths: ['Résolution de problèmes : démarche de la situation-problème', 'Calcul mental et numération : consolider les acquis de base', 'Géométrie et mesures : manipulation et construction de figures'],
+  est: ['Éducation scientifique et technologique : démarche d’investigation', 'Expérimentation avec le matériel local en EST'],
+  es: ['Éducation sociale : morale, civisme, histoire et géographie par la stratégie d’enquête', 'Évaluer en éducation sociale : situations et grilles'],
+  ea_vivant: ['Éducation artistique (arts vivants) : chant, danse et théâtre en classe'],
+  ea_plastique: ['Éducation artistique (arts plastiques) : dessin, couture et travaux manuels avec le matériel local'],
+  eps: ['EPS : déroulement d’une leçon (activités préparatoires, réalisation, retour au calme)'],
+  anglais: ['Anglais au primaire : comprendre et parler à partir de situations simples']
+};
+const LIGNES_FIN = [['passage', 'Passage (évaluation certificative)'], ['blanc', 'Examen blanc du CEP'], ['cep', 'CEP (résultats de la session)']];
+const FIN_CH = ['iG', 'iF', 'pG', 'pF', 'aG', 'aF'];
+const anneeSuiv = (an) => { const m = /^(\d{4})-(\d{4})$/.exec(an || ''); return m ? (+m[1] + 1) + '-' + (+m[2] + 1) : ''; };
+const idTh = () => 'rupth|' + ETAT.up + '|' + ETAT.an;
+const idFin = () => 'rupfin|' + ETAT.up + '|' + ETAT.an;
+const lireRec = async (id, kind) => (await db.all('dosp')).find(r => r.kind === kind && r.id === id) || null;
+/** Taux de réussite cumulé par discipline sur les évaluations de l'année (les plus faibles d'abord). */
+async function aggMatieres(u) {
+  const agg = {};
+  for (const [per] of PERIODES_EV.filter(p => p[0] !== 'BLANC')) {
+    cumuler(await recsEval(u, ETAT.up, ETAT.an, per), '').par.forEach(r => { const a = agg[r.k] || (agg[r.k] = { k: r.k, lib: r.lib, att: 0, comp: 0 }); a.att += r.att.T; a.comp += r.comp.T; });
+  }
+  return Object.values(agg).filter(a => a.comp > 0).map(a => ({ ...a, taux: tx(a.att, a.comp) })).sort((x, y) => x.taux - y.taux);
+}
+function suggerer(m) {
+  const faibles = m.filter(a => a.taux < 60), liste = faibles.length ? faibles : m.slice(0, 3), out = [];
+  liste.forEach(a => (SUGG[a.k] || []).forEach(t => out.push({ k: a.k, lib: a.lib, taux: a.taux, theme: t })));
+  return out;
+}
+async function finParDefaut(u) {
+  const o = { passage: {}, blanc: {}, cep: {} };
+  const ligne = (t) => ({ iG: t.ins.G, iF: t.ins.F, pG: t.comp.G, pF: t.comp.F, aG: t.att.G, aF: t.att.F });
+  const c = cumuler(await recsEval(u, ETAT.up, ETAT.an, 'CERT'), '').tot; if (c.comp.T) o.passage = ligne(c);
+  const b = cumuler(await recsEval(u, ETAT.up, ETAT.an, 'BLANC'), '').tot; if (b.comp.T) o.blanc = ligne(b);
+  return o;
+}
+async function vueBilan(u, zone, redessiner) {
+  const m = await aggMatieres(u), sg = suggerer(m), rt = await lireRec(idTh(), 'rupthemes'), rf = await lireRec(idFin(), 'rupfin');
+  const fin = { ...(await finParDefaut(u)), ...((rf && rf.lignes) || {}) };
+  const auto = () => sg.map(s => s.theme).filter((t, i, a) => a.indexOf(t) === i).join('\n');
+  const ta = h('textarea', { class: 'input', rows: '6', style: { width: '100%' } }); ta.value = rt ? rt.texte : auto();
+  const programmer = async (s) => {
+    const ex = (await db.all('dosp')).some(r => r.kind === 'rupseance' && r.up === ETAT.up && r.annee === ETAT.an && r.theme === s.theme);
+    if (!ex) await db.put('dosp', { id: uid(), kind: 'rupseance', up: ETAT.up, annee: ETAT.an, ...base(u), date: '', theme: s.theme, type: TYPES[0], lieu: '', prevue: true, executee: false, observations: 'Suggérée d’après les résultats en ' + s.lib + ' (' + fpct(s.taux) + ').', presents: [], maj: nowISO() });
+    toast('Thème programmé : retrouvez-le dans « Animation pédagogique » pour fixer la date.');
+  };
+  const sauverThemes = async () => { await db.put('dosp', { ...(rt || { id: idTh(), kind: 'rupthemes', up: ETAT.up, annee: ETAT.an, ...base(u) }), texte: ta.value, maj: nowISO() }); };
+  const themesPdf = async () => {
+    await sauverThemes();
+    const pdf = await enteteDoc('THÈMES D’ANIMATION PÉDAGOGIQUE — UP « ' + ETAT.up + ' »', 'Année scolaire ' + anneeSuiv(ETAT.an));
+    const l = ta.value.split('\n').map(t => t.trim()).filter(Boolean);
+    pdf.table({ widths: [0.6, 8], head: ['N°', 'Thème'].map((t, i) => ({ t, c: i, s: 1, r: 0, rs: 1 })), headRows: 1, rows: l.length ? l.map((t, i) => [String(i + 1), t]) : [['', 'Aucun thème.']], size: 9 });
+    download(pdfBlob(await pdf.finish()), clean('Themes_UP_' + ETAT.up) + '.pdf');
+  };
+  const champs = {};
+  LIGNES_FIN.forEach(([k]) => { champs[k] = {}; FIN_CH.forEach(c => { const v = (fin[k] || {})[c]; champs[k][c] = h('input', { class: 'input', type: 'number', min: '0', style: { width: '70px' }, value: v === undefined || v === null ? '' : String(v) }); }); });
+  const lire = () => { const o = {}; LIGNES_FIN.forEach(([k]) => { o[k] = {}; FIN_CH.forEach(c => { if (champs[k][c].value !== '') o[k][c] = nn(champs[k][c].value); }); }); return o; };
+  const sauverFin = async () => { await db.put('dosp', { ...(rf || { id: idFin(), kind: 'rupfin', up: ETAT.up, annee: ETAT.an, ...base(u) }), lignes: lire(), maj: nowISO() }); };
+  const finPdf = async () => {
+    await sauverFin(); const o = lire();
+    const pdf = await enteteDoc('BILAN DE FIN D’ANNÉE — UP « ' + ETAT.up + ' »', 'Année scolaire ' + ETAT.an);
+    pdf.table({ widths: [3.2, 1, 1, 1, 1.2, 1.2, 1.2], head: ['Évaluation', 'Inscrits', 'Présentés', 'Admis', 'Réussite G', 'Réussite F', 'Réussite'].map((t, i) => ({ t, c: i, s: 1, r: 0, rs: 1 })), headRows: 1,
+      rows: LIGNES_FIN.map(([k, lib]) => { const v = o[k] || {}, pG = nn(v.pG), pF = nn(v.pF), aG = nn(v.aG), aF = nn(v.aF);
+        return [lib, String(nn(v.iG) + nn(v.iF)), String(pG + pF), String(aG + aF), fpct(tx(aG, pG)), fpct(tx(aF, pF)), fpct(tx(aG + aF, pG + pF))]; }), size: 8.5 });
+    download(pdfBlob(await pdf.finish()), clean('Bilan_fin_annee_UP_' + ETAT.up) + '.pdf');
+  };
+  const btn = (lib, f, cls) => h('button', { class: 'btn' + (cls ? ' ' + cls : ''), onclick: f }, lib);
+  const calc = (k) => { const v = lire()[k] || {}, pG = nn(v.pG), pF = nn(v.pF), aG = nn(v.aG), aF = nn(v.aF); return [fpct(tx(aG, pG)), fpct(tx(aF, pF)), fpct(tx(aG + aF, pG + pF))]; };
+  const cellCalc = LIGNES_FIN.map(([k]) => [0, 1, 2].map(() => h('td', {}, '')));
+  const maj = () => LIGNES_FIN.forEach(([k], i) => calc(k).forEach((t, j) => { cellCalc[i][j].textContent = t; }));
+  LIGNES_FIN.forEach(([k]) => FIN_CH.forEach(c => champs[k][c].addEventListener('input', maj)));
+  zone.append(card('Suggestions d’animations pédagogiques',
+    h('p', { class: 'notes' }, 'Remplies d’après les résultats de l’année : disciplines dont le taux de réussite est le plus faible.'),
+    sg.length ? h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Discipline', 'Réussite', 'Thème suggéré', ''].map(t => h('th', {}, t)))),
+      h('tbody', {}, sg.map(s => h('tr', {}, [h('td', {}, s.lib), h('td', {}, fpct(s.taux)), h('td', {}, s.theme), h('td', {}, btn('Programmer', () => programmer(s)))]))))) : h('p', {}, 'Aucun résultat saisi : les suggestions apparaîtront dès la saisie des évaluations dans « Synthèses des évaluations ».')));
+  zone.append(card('Thèmes d’animation pour l’année ' + anneeSuiv(ETAT.an), h('p', { class: 'notes' }, 'Liste modifiable, proposée d’après les suggestions ; une ligne par thème.'), ta,
+    h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '8px' } }, btn('Enregistrer les thèmes', async () => { await sauverThemes(); toast('Thèmes enregistrés.'); }, 'primary'),
+      btn('Remplir d’après les suggestions', () => { ta.value = auto(); }), btn('\uE008 Thèmes (PDF)', themesPdf))));
+  zone.append(card('Résultats de fin d’année', h('p', { class: 'notes' }, 'Passage et examen blanc : repris des synthèses si saisies ; CEP : à saisir. Les pourcentages se calculent seuls.'),
+    h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Évaluation', 'Inscrits G', 'Inscrits F', 'Présentés G', 'Présentés F', 'Admis G', 'Admis F', 'Réussite G', 'Réussite F', 'Réussite'].map(t => h('th', {}, t)))),
+      h('tbody', {}, LIGNES_FIN.map(([k, lib], i) => h('tr', {}, [h('td', {}, lib), ...FIN_CH.map(c => h('td', {}, champs[k][c])), ...cellCalc[i]]))))),
+    h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '8px' } }, btn('Enregistrer les résultats', async () => { await sauverFin(); toast('Résultats enregistrés.'); }, 'primary'), btn('\uE008 Bilan de fin d’année (PDF)', finPdf))));
+  maj();
 }
 
 
