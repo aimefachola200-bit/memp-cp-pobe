@@ -90,7 +90,7 @@
   const CHAMPS_FIN = [['evaluation', 'Évaluation'], ['projection', 'Projection / réinvestissement'], ['je_retiens', 'Je retiens'], ['observations', "Observations de l'enseignant"]];
   const ONGLETS = [['planification', 'Planification', 'calendrier'], ['fiches', 'Fiches de préparation', 'fiche'], ['resumes', 'Résumés', 'bloc-notes'],
     ['epreuves', 'Épreuves', 'examen'], ['progressions', 'Progressions annuelles', 'courbe'], ['programmes', 'Programmes', 'livre'], ['guides', 'Guides', 'livres']];
-  const TYPES_EP = [['mensuelle', 'Évaluations mensuelles'], ['trimestrielle', 'Évaluations trimestrielles'], ['passage', 'Évaluation de passage'], ['cep_blanc', 'Examens blancs du CEP']];
+  const TYPES_EP = [['mensuelle', 'Évaluations mensuelles'], ['trimestrielle', 'Évaluations trimestrielles'], ['passage', 'Évaluation de passage'], ['cep_blanc', 'Examens blancs du CEP'], ['diagnostique', 'Évaluation diagnostique'], ['revision', 'Révisions générales'], ['passage_blanc', 'Examens de passage blancs']];
   /* Couleur et dessin de chaque matière (bandeau des fiches imprimées et à l'écran) */
   const COUL_MAT = { francais: '#1F4E79', maths: '#B54708', es: '#067647', est: '#6941C6', eps: '#C11574', ea: '#0E7090', dg: '#9E3C8E' };
   const IC_MAT = { francais: 'livre', maths: 'calcul', es: 'monde', est: 'science', eps: 'ballon', ea: 'image', dg: 'groupe' };
@@ -463,6 +463,8 @@
     return '<table class="ped-fiche ped-fiche-resume" style="--mat:' + c + '"><thead><tr><td>' + bandeau + '</td></tr></thead>'
       + '<tfoot><tr><td><p class="ped-credit">' + esc(CREDIT_PED) + '</p></td></tr></tfoot><tbody><tr><td>' + s.replace('<h2>', '<h2 style="color:' + c + '">') + '</td></tr></tbody></table>';
   }
+    /** v3.0 : figure d'une épreuve du primaire (image PNG intégrée, dimensions connues pour la mise en page) */
+  const figEp = (u, l, d) => u ? '<figure class="fig-ped" style="margin:4px 0;page-break-inside:avoid"><img src="' + u + '" alt=""' + (Array.isArray(d) ? ' width="' + d[0] + '" height="' + d[1] + '"' : '') + ' style="max-width:62%;height:auto">' + (l ? '<figcaption style="font-size:.8em">' + esc(l) + '</figcaption>' : '') + '</figure>' : '';
   const pts = (x) => x ? ' (' + String(x).replace('.0', '').replace('.', ',') + ' pt' + (x > 1 ? 's' : '') + ')' : '';
   const pointille = '……………………………';
   function enteteEpreuve(d) {
@@ -482,7 +484,7 @@
     (d.consignes || []).forEach(it => {
       if (it.titre === 'Présentation') return;
       s += '<div class="ped-item">' + (it.titre !== 'Consigne' ? '<p class="ped-titre-item">' + esc(it.titre) + '</p>' : '')
-        + '<ol type="a">' + (it.questions || []).map(x => '<li>' + esc(String(x.q || '').replace(/^\s*\d+\s*[-.)]\s*/, '')) + esc(pts(x.pts)) + '</li>').join('') + '</ol></div>';
+        + '<ol type="a">' + (it.questions || []).map(x => '<li>' + esc(String(x.q || '').replace(/^\s*(?:\d+\s*[-.)]|[a-h]\))\s*/, '')) + esc(pts(x.pts)) + figEp(x.figu, x.figl, x.figd) + '</li>').join('') + '</ol></div>';
     });
     return s + '</div>';
   }
@@ -490,7 +492,7 @@
     let s = '<div class="ped-ep"><h2>Corrigé type — ' + esc(d.discipline) + '</h2><p>' + esc(d.cours) + ' · ' + esc(d.periode_lib) + '</p>';
     if (d.code === 'dictee') s += '<p><b>' + esc(d.support_titre) + '</b> — ' + txt(d.support) + '</p>';
     const lignes = [];
-    (d.consignes || []).forEach(it => (it.questions || []).forEach(x => { if (x.r) lignes.push('<tr><td>' + esc(it.titre) + '</td><td>' + esc(x.q) + '</td><td>' + esc(x.r) + '</td><td>' + esc(x.pts || '') + '</td></tr>'); }));
+    (d.consignes || []).forEach(it => (it.questions || []).forEach(x => { if (x.r) lignes.push('<tr><td>' + esc(it.titre) + '</td><td>' + esc(x.q) + '</td><td>' + esc(x.r) + figEp(x.figru, x.figrl, x.figrd) + '</td><td>' + esc(x.pts || '') + '</td></tr>'); }));
     if (lignes.length) s += '<table><thead><tr><th>Item</th><th>Question</th><th>Réponse attendue</th><th>Pts</th></tr></thead><tbody>' + lignes.join('') + '</tbody></table>';
     if (d.corrige_note) s += '<p>' + txt(d.corrige_note) + '</p>';
     if (Array.isArray(d.baremes) && d.baremes.length) {   // EPS : barèmes de performance par sexe et par âge
