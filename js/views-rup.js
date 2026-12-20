@@ -72,7 +72,7 @@ async function rup(ctx) {
   async function dessiner() {
     if (ETAT.up === '*') { barre.replaceChildren(); zone.replaceChildren(await vueEnsemble(u, ups, agents, schools)); return; }
     const M = membresUP(agents, ETAT.up), S = await seancesDe(u, ETAT.up, ETAT.an), st = statistiques(M, S);
-    barre.replaceChildren(h('div', { class: 'tabs no-print' }, [['membres', 'Membres de l’UP'], ['seances', 'Animation pédagogique'], ['participation', 'Participation'], ['syntheses', 'Synthèses des évaluations']]
+    barre.replaceChildren(h('div', { class: 'tabs no-print' }, [['membres', 'Membres de l’UP'], ['seances', 'Animation pédagogique'], ['participation', 'Participation'], ['syntheses', 'Synthèses des évaluations'], ['epreuves', 'Épreuves de l’UP']]
       .map(([k, l]) => h('button', { class: 'tab' + (k === ETAT.onglet ? ' on' : ''), onclick: () => { ETAT.onglet = k; dessiner(); } }, l))));
     zone.replaceChildren();
     if (ETAT.onglet === 'membres') zone.append(card('Membres de l’UP « ' + ETAT.up + ' » (' + M.length + ')',
@@ -85,6 +85,7 @@ async function rup(ctx) {
         cells: [dateFr(s.date), s.theme || '', s.type || '', s.prevue ? 'oui' : 'non', s.executee ? 'oui' : 'non', s.nb + ' / ' + M.length, fpct(s.taux)],
         actions: [['Émarger / signer', () => emarger(u, s, M, dessiner)], ['Modifier', () => formSeance(u, s, dessiner)], ['Feuille (PDF)', async () => download(await emargementPdf(u, ETAT.up, s, lignesDe(s, M), s.obsRup, s.sigRup), clean('Emargement_' + (s.date || '')) + '.pdf')],
           ['Supprimer', async () => { if (await confirmBox('Supprimer cette séance ?', 'Supprimer', true)) { await db.del('dosp', s.id); dessiner(); } }]] }))) : h('p', {}, 'Aucune séance pour cette année.')));
+    else if (ETAT.onglet === 'epreuves') await vueEpreuves(u, zone, dessiner);
     else if (ETAT.onglet === 'syntheses') await vueSyntheses(u, zone, schools, dessiner);
     else zone.append(card('Participation',
       h('p', {}, `Activités prévues : ${st.prev} — exécutées : ${st.exec} — taux d’exécution : ${fpct(st.tauxExec)} — participation moyenne : ${fpct(st.tauxPart)}`),
@@ -238,6 +239,82 @@ async function bilanPdf(u, up, an, st, nM) {
   pdf.table({ widths: [0.5, 3, 3, 1, 1, 1, 1.2], head: ['N°', 'Nom et prénoms', 'École', 'Prés.', 'Abs. mot.', 'Abs. s. mot.', 'Particip.'].map((t, i) => ({ t, c: i, s: 1, r: 0, rs: 1 })), headRows: 1,
     rows: st.parMembre.map((m, i) => [String(i + 1), m.nom, m.ecole, String(m.presences), String(m.abs_motivees), String(m.abs_sans), fpct(m.taux)]), size: 7.5 });
   return pdfBlob(await pdf.finish());
+}
+
+/* ---------------------------------------------------------------- épreuves de l'UP (format APC de « Pédagogie »)
+   Épreuves de la banque (data/pedagogie) : mensuelles, sommatives, passage, examens blancs. L'UP retient ou écarte chaque
+   épreuve, fixe la date et ajoute une remarque ; sujets et corrigés d'une période s'impriment ; une épreuve se modifie dans « Pédagogie ». */
+const EP_TYPES = [['mensuelle', 'Évaluations mensuelles'], ['trimestrielle', 'Évaluations sommatives trimestrielles'], ['passage', 'Évaluation de passage'],
+  ['cep_blanc', 'Examens blancs du CEP'], ['diagnostique', 'Évaluation diagnostique'], ['revision', 'Révisions générales'], ['passage_blanc', 'Examens de passage blancs']];
+const EP_STATUTS = [['proposee', 'Proposée'], ['retenue', 'Retenue par l’UP'], ['ecartee', 'Écartée']];
+const EP = { cache: {}, cours: 'CM2', type: 'mensuelle', per: '' };
+async function chargerEp(cours) {
+  if (EP.cache[cours]) return EP.cache[cours];
+  try {
+    const ix = await (await fetch('data/pedagogie/index.json')).json();
+    const d = await (await fetch('data/pedagogie/' + cours + '.json?v=' + ix.version)).json();
+    EP.cache[cours] = d.epreuves || [];
+  } catch (e) { EP.cache[cours] = null; }
+  return EP.cache[cours];
+}
+const idEp = () => 'rupep|' + ETAT.up + '|' + ETAT.an;
+async function lireEp(u) { return (await db.all('dosp')).find(r => r.kind === 'rupepreuve' && r.id === idEp()) || null; }
+async function vueEpreuves(u, zone, redessiner) {
+  const liste = await chargerEp(EP.cours), rec = await lireEp(u), sauve = (rec && rec.choix) || {};
+  const sel = (lib, opts, val, on) => h('label', { class: 'field' }, h('span', lib), h('select', { class: 'input', onchange: (e) => on(e.target.value) }, opts.map(([v, l]) => h('option', { value: v, selected: v === val }, l))));
+  if (!liste) { zone.append(card('Épreuves de l’UP', h('p', {}, 'Épreuves indisponibles : ouvrez « Pédagogie » une fois en ligne pour les charger.'))); return; }
+  const types = EP_TYPES.filter(t => liste.some(e => e.type === t[0]));
+  if (!types.some(t => t[0] === EP.type)) EP.type = (types[0] || [''])[0];
+  const pers = []; liste.filter(e => e.type === EP.type).forEach(e => { if (!pers.some(p => p[0] === e.periode)) pers.push([e.periode, e.periode_lib]); });
+  if (!pers.some(p => p[0] === EP.per)) EP.per = (pers[0] || [''])[0];
+  const lignes = liste.filter(e => e.periode === EP.per).sort((a, b) => (a.ordre || 0) - (b.ordre || 0));
+  const champs = lignes.map(e => { const s = sauve[e.cle] || {};
+    return { e, st: h('select', { class: 'input' }, EP_STATUTS.map(([v, l]) => h('option', { value: v, selected: v === (s.st || 'proposee') }, l))),
+      dt: h('input', { class: 'input', type: 'date', value: s.date || '' }), rq: h('input', { class: 'input', maxlength: '300', value: s.rq || '' }) }; });
+  const enregistrer = async () => {
+    const c = { ...sauve };
+    champs.forEach(({ e, st, dt, rq }) => { if (st.value === 'proposee' && !dt.value && !rq.value) delete c[e.cle]; else c[e.cle] = { st: st.value, date: dt.value, rq: rq.value.slice(0, 300), cours: e.cours, lib: e.periode_lib + ' — ' + e.discipline }; });
+    await db.put('dosp', { ...(rec || { id: idEp(), kind: 'rupepreuve', up: ETAT.up, annee: ETAT.an, ...base(u) }), choix: c });
+    toast('Choix de l’UP enregistrés.'); redessiner();
+  };
+  const jeu = async (corrige) => {
+    await enregistrer();
+    try {
+      const { adaptateurPedagogie } = await import('./views-pedagogie.js');
+      if (!window.Pedagogie || !(await window.Pedagogie.imprimerJeu(await adaptateurPedagogie(u), EP.cours, EP.per, corrige))) toast('Épreuves introuvables : ouvrez « Pédagogie » une fois connecté.', 'warn');
+    } catch (e) { toast('Impression indisponible.', 'warn'); }
+  };
+  const ouvrir = async () => {
+    await enregistrer();
+    try {
+      localStorage.setItem('ped.onglet', 'epreuves');
+      let f = {}; try { f = JSON.parse(localStorage.getItem('ped.filtres') || '{}') || {}; } catch (e) { f = {}; }
+      f.cours = EP.cours; f.coursManuel = 1; f.etype = EP.type; f.eper = EP.per; localStorage.setItem('ped.filtres', JSON.stringify(f));
+    } catch (e) { /* stockage indisponible */ }
+    location.hash = '#/pedagogie';
+  };
+  const recap = async () => {
+    await enregistrer();
+    const rec2 = await lireEp(u), c = (rec2 && rec2.choix) || {}, cles = Object.keys(c).filter(k => c[k].st === 'retenue').sort((a, b) => fr(a, b));
+    const pdf = await enteteDoc('ÉPREUVES RETENUES PAR L’UP « ' + ETAT.up + ' »', 'Année scolaire ' + ETAT.an);
+    pdf.table({ widths: [1, 5, 1.6, 3], head: ['Cours', 'Évaluation — épreuve', 'Date prévue', 'Remarque'].map((t, i) => ({ t, c: i, s: 1, r: 0, rs: 1 })), headRows: 1,
+      rows: cles.length ? cles.map(k => [c[k].cours || k.split('-')[0], c[k].lib || k, dateFr(c[k].date), c[k].rq || '']) : [['', 'Aucune épreuve retenue.', '', '']], size: 8 });
+    download(pdfBlob(await pdf.finish()), clean('Epreuves_UP_' + ETAT.up) + '.pdf');
+  };
+  zone.append(card('Épreuves de l’unité pédagogique',
+    h('p', { class: 'notes' }, 'Épreuves au format APC (sujet, corrigé, grille), d’après la planification annuelle. L’UP retient ou écarte chaque épreuve et fixe la date ; l’épreuve se modifie dans « Pédagogie ».'),
+    h('div', { style: { display: 'flex', gap: '12px', flexWrap: 'wrap' } },
+      sel('Cours', ['CI', 'CP', 'CE1', 'CE2', 'CM1', 'CM2'].map(c => [c, c]), EP.cours, (v) => { EP.cours = v; EP.per = ''; redessiner(); }),
+      sel('Type d’évaluation', types, EP.type, (v) => { EP.type = v; EP.per = ''; redessiner(); }),
+      sel('Période', pers, EP.per, (v) => { EP.per = v; redessiner(); })),
+    h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['Épreuve', 'Durée', 'Choix de l’UP', 'Date prévue', 'Remarque'].map(t => h('th', {}, t)))),
+      h('tbody', {}, champs.map(({ e, st, dt, rq }) => h('tr', {}, [h('td', {}, e.discipline), h('td', {}, e.duree || ''), h('td', {}, st), h('td', {}, dt), h('td', {}, rq)]))))),
+    h('div', { style: { display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' } },
+      h('button', { class: 'btn primary', onclick: enregistrer }, 'Enregistrer les choix'),
+      h('button', { class: 'btn', onclick: () => jeu(false) }, 'Imprimer les sujets'),
+      h('button', { class: 'btn', onclick: () => jeu(true) }, 'Imprimer les corrigés'),
+      h('button', { class: 'btn', onclick: ouvrir }, 'Ouvrir / modifier dans Pédagogie'),
+      h('button', { class: 'btn', onclick: recap }, '\uE008 Épreuves retenues (PDF)'))));
 }
 
 
