@@ -63,13 +63,14 @@ async function rup(ctx) {
   const { schools, agents } = await chargerBase(u);
   const ups = listeUP(schools);
   if (!ups.length) { ctx.el.append(card('', h('p', {}, 'Aucune unité pédagogique : renseignez l’UP dans la fiche de chaque école.'))); return; }
-  if (!ups.includes(ETAT.up)) ETAT.up = ups[0];
+  if (ETAT.up !== '*' && !ups.includes(ETAT.up)) ETAT.up = ups[0];
   ETAT.an = ETAT.an || currentSchoolYear();
   const zone = h('div'), barre = h('div');
-  const choix = h('select', { class: 'input', onchange: (e) => { ETAT.up = e.target.value; dessiner(); } }, ups.map(n => h('option', { value: n, selected: n === ETAT.up }, n)));
+  const choix = h('select', { class: 'input', onchange: (e) => { ETAT.up = e.target.value; dessiner(); } }, [['*', 'Toutes les unités pédagogiques (vue d’ensemble)'], ...ups.map(n => [n, n])].map(([n, l]) => h('option', { value: n, selected: n === ETAT.up }, l)));
   ctx.el.append(card('', h('label', { class: 'field' }, h('span', 'Unité pédagogique'), choix), h('p', { class: 'notes' }, 'Année scolaire ' + ETAT.an)), barre, zone);
 
   async function dessiner() {
+    if (ETAT.up === '*') { barre.replaceChildren(); zone.replaceChildren(await vueEnsemble(u, ups, agents, schools)); return; }
     const M = membresUP(agents, ETAT.up), S = await seancesDe(u, ETAT.up, ETAT.an), st = statistiques(M, S);
     barre.replaceChildren(h('div', { class: 'tabs no-print' }, [['membres', 'Membres de l’UP'], ['seances', 'Animation pédagogique'], ['participation', 'Participation'], ['syntheses', 'Synthèses des évaluations']]
       .map(([k, l]) => h('button', { class: 'tab' + (k === ETAT.onglet ? ' on' : ''), onclick: () => { ETAT.onglet = k; dessiner(); } }, l))));
@@ -90,8 +91,30 @@ async function rup(ctx) {
       h('button', { class: 'btn', onclick: async () => download(await bilanPdf(u, ETAT.up, ETAT.an, st, M.length), clean('Bilan_UP_' + ETAT.up) + '.pdf') }, '\uE008 Bilan (PDF)'),
       tableau(['N°', 'Nom et prénoms', 'École', 'Présences', 'Abs. motivées', 'Abs. sans motif', 'Participation'], st.parMembre.map((m, i) => [i + 1, m.nom, m.ecole, m.presences, m.abs_motivees, m.abs_sans, fpct(m.taux)]))));
   }
+  ouvrir = () => { choix.value = ETAT.up; dessiner(); };
   await dessiner();
 }
+
+/** Vue d'ensemble de toutes les UP : écoles, membres, activités, taux d'exécution, participation, écoles ayant remis leurs chiffres. */
+async function vueEnsemble(u, ups, agents, schools) {
+  const tous = await db.all('dosp');
+  const toutes = tous.filter(r => r.kind === 'rupseance' && r.annee === ETAT.an && (u.role === 'ADMIN' || r.codeCs === u.codeCs || r.by === u.username));
+  const evals = tous.filter(r => r.kind === 'rupeval' && r.annee === ETAT.an);
+  const lignes = ups.map(n => {
+    const M = membresUP(agents, n), st = statistiques(M, toutes.filter(s => s.up === n)), ec = schools.filter(s => s.up === n);
+    const rem = new Set(evals.filter(r => r.up === n).map(r => r.schoolId));
+    return { up: n, ecoles: ec.length, membres: M.length, prev: st.prev, exec: st.exec, tauxExec: st.tauxExec, tauxPart: st.tauxPart, remis: rem.size };
+  });
+  const tot = lignes.reduce((t, l) => ({ ecoles: t.ecoles + l.ecoles, membres: t.membres + l.membres, prev: t.prev + l.prev, exec: t.exec + l.exec }), { ecoles: 0, membres: 0, prev: 0, exec: 0 });
+  const sans = schools.filter(s => !s.up).length;
+  return card('Toutes les unités pédagogiques — année ' + ETAT.an,
+    h('p', {}, `${ups.length} UP — ${tot.ecoles} écoles rattachées — ${tot.membres} membres — activités prévues : ${tot.prev}, exécutées : ${tot.exec}` + (sans ? ` — ${sans} école(s) sans UP (à rattacher dans la fiche de l’école)` : '')),
+    h('div', { class: 'actionbar' }, h('button', { class: 'btn', onclick: async () => download(await listToXlsx({ title: 'Unités pédagogiques ' + ETAT.an, sheet: 'UP',
+      columns: [{ k: 'up', l: 'UP', w: 160 }, { k: 'ecoles', l: 'Écoles', num: true }, { k: 'membres', l: 'Membres', num: true }, { k: 'prev', l: 'Activités prévues', num: true }, { k: 'exec', l: 'Exécutées', num: true }, { k: 'tauxExec', l: 'Taux d’exécution (%)', num: true }, { k: 'tauxPart', l: 'Participation moyenne (%)', num: true }, { k: 'remis', l: 'Écoles ayant remis leurs chiffres', num: true }], rows: lignes }), clean('Unites_pedagogiques_' + ETAT.an) + '.xlsx') }, '\uE009 Excel')),
+    tableauAct(['UP', 'Écoles', 'Membres', 'Prévues', 'Exécutées', 'Exécution', 'Participation', 'Chiffres remis'], lignes.map(l => ({
+      cells: [l.up, l.ecoles, l.membres, l.prev, l.exec, fpct(l.tauxExec), fpct(l.tauxPart), l.remis + ' / ' + l.ecoles], actions: [['Ouvrir', () => { ETAT.up = l.up; ETAT.onglet = 'membres'; ouvrir(); }]] }))));
+}
+let ouvrir = () => {};
 
 function tableau(entetes, lignes) {
   return h('div', { class: 'tbl-wrap' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, entetes.map(t => h('th', {}, t)))),
