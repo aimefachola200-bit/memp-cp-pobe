@@ -53,7 +53,7 @@ export async function render(id, ctx) {
 /** Bloc d'accès rapide du tableau de bord (statistiques de la CS par zone) — null si aucune donnée */
 export async function blocAccueil(ctx) {
   const u = ctx.user, sch = await scoped('schools', u), pobe = /pob/i.test((sch[0] && sch[0].nomCs) || '');
-  const ds = await chargerDs(u, null, pobe); if (ds && pobe) await amorcer(u, ds, sch);
+  const ds = await chargerDs(u, null, pobe); if (ds && pobe) { await amorcer(u, ds, sch); if (S.corrigerZones(ds)) await db.put('dosp', ds); }
   const go = (r, o) => { if (o) ST.onglet = o; ctx.go(r); };
   const btn = (t, r, o) => h('button', { class: 'btn sm', onclick: () => go(r, o) }, t);
   const L = ds ? S.listeEcoles(ds) : [];
@@ -104,6 +104,7 @@ async function ecran(ctx) {
     if (!ST.annee || !ANNEES.includes(ST.annee)) ST.annee = ANNEES.includes('2026-2027') && tous.some(r => r.annee === '2026-2027') ? '2026-2027' : ANNEES[0];
     ds = await chargerDs(u, ST.annee, true);
     await amorcer(u, ds, schools);
+    if (S.corrigerZones(ds)) await db.put('dosp', ds);
   }
   const sauver = async () => { ds.updated = nowISO(); await db.put('dosp', ds); };
   async function integrerJson(j, silencieux) {

@@ -177,6 +177,14 @@ export function analyser(sheets) {
   return { M, lus, infos, alertes: M.alertes || [] };
 }
 
+/** Écoles sans zone dans le référentiel, rattachées à la zone 3 de Pobè (décision de la CS) */
+export const ZONE_3 = ['MARKAZALAMIR', 'LESPREMIERS', 'NONVIDEBOUSSARI2'];
+export function corrigerZones(ds) {
+  let n = 0;
+  for (const e of Object.values(ds.ecoles)) if (!e.zone && ZONE_3.includes(noyau(e.nom))) { e.zone = '3'; n++; }
+  return n;
+}
+
 /* ------------------------------------------------------------------ jeu de données */
 export const vide = () => ({ ecoles: {}, cep: {}, tauxDefaut: [90, 90], hist: [] });
 /** Fusionne les entrées lues dans le jeu de données (les champs lus remplacent les anciens ; le reste est conservé) */
