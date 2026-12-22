@@ -153,7 +153,7 @@ async function centres(ctx) {
   async function exporter(mode, centre) {
     const d = docHtml(centre || '');
     try {
-      if (mode === 'xlsx') await htmlVersXlsx('<html><head><meta charset="utf-8"></head><body>' + d.html + '</body></html>', centre ? centre.slice(0, 28) : 'Synthese CS');
+      if (mode === 'xlsx') { const b_ = await htmlVersXlsx('<html><head><meta charset="utf-8"></head><body>' + d.html + '</body></html>', centre ? centre.slice(0, 28) : 'Synthese CS'); const a_ = document.createElement('a'); a_.href = URL.createObjectURL(b_); a_.download = nomFic(centre) + '.xlsx'; document.body.appendChild(a_); a_.click(); setTimeout(() => { URL.revokeObjectURL(a_.href); a_.remove(); }, 1500); }
       else if (window.DocExport) await window.DocExport.telecharger(mode, d.titre, d.html, nomFic(centre));
       else window.print();
     } catch (e) { console.error(e); toast('Export impossible : ' + (e && e.message || e), 'err'); }

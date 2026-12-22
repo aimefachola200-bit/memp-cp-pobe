@@ -39,8 +39,11 @@ async function accueil(ctx) {
     : [['\uE01F', 'Listes de classe', 'Effectifs par cours et par école', 'listes'], ['\uE01E', 'Mon espace CP', 'Zone et écoles', 'espace'], ['\uE029', 'Saisie manuelle', 'Fiches, personnel, directeurs', 'saisie'], ['\uE011', 'Fiches de recensement', 'EP, EM — modèle GESCOL', 'recensement'],
        ['\uE00E', 'Fiches de collecte', 'Rentrée, fin d’année', 'fiches'], ['\uE00F', 'Tableau synoptique', 'Chiffres de la zone', 'synocp'], ['\uE020', 'Candidats au CEP', 'Par sexe, public / privé', 'cep'],
        ['\uE00D', 'Documents officiels', 'Calendrier, planifications…', 'documents']];
+  T.unshift(['\uE01F', 'Statistiques de la CS', 'Apprenants, personnel, zones', 'statscs'], ['\uE020', 'Candidats au CEP 2027', 'Prévisions modifiables', 'statscep']);
+  const blocStats = async () => { try { return await (await import('./views-stats.js')).blocAccueil(ctx); } catch (e) { console.error(e); return null; } };
   const tuiles = h('div', { class: 'tuiles' }, T.map(([ic, t, d, r]) => h('button', { class: 'tuile', type: 'button', onclick: () => ctx.go(r) }, h('span', { class: 'tuile-ic' }, ic), h('b', t), h('small', d))));
   ctx.el.append(
+    await blocStats(),
     tuiles,
     h('div', { class: 'cards' }, stat(schools.length, 'écoles dans votre périmètre', '', 'ecoles'), stat(fiches.length, 'fiches de collecte', '', 'fiches'),
       stat(by('Brouillon') + by('À corriger'), 'à compléter / corriger', 'y', 'fiches'), stat(by('Transmise'), 'en attente de validation CCS', 'y', 'fiches'), stat(by('Validée'), 'fiches validées', '', 'fiches')),

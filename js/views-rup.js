@@ -12,6 +12,7 @@ import { scoped } from './data.js';
 import { signaturePad, dataUrlToBytes } from './sign.js';
 import { listToXlsx } from './export.js';
 import { newPdf } from './pdf.js';
+import { htmlVersXlsx } from './xlsx.js';
 
 export async function render(id, ctx) { return ({ rup, listessalles })[id](ctx); }
 
@@ -70,7 +71,7 @@ async function rup(ctx) {
   ctx.el.append(card('', h('label', { class: 'field' }, h('span', 'Unité pédagogique'), choix), h('p', { class: 'notes' }, 'Année scolaire ' + ETAT.an)), barre, zone);
 
   async function dessiner() {
-    if (ETAT.up === '*') { barre.replaceChildren(); zone.replaceChildren(await vueEnsemble(u, ups, agents, schools)); return; }
+    if (ETAT.up === '*') { barre.replaceChildren(); zone.replaceChildren(await vueEnsemble(u, ups, agents, schools), await vueCompilation(u, ups)); return; }
     const M = membresUP(agents, ETAT.up), S = await seancesDe(u, ETAT.up, ETAT.an), st = statistiques(M, S);
     barre.replaceChildren(h('div', { class: 'tabs no-print' }, [['membres', 'Membres de l’UP'], ['seances', 'Animation pédagogique'], ['participation', 'Participation'], ['syntheses', 'Synthèses des évaluations'], ['epreuves', 'Épreuves de l’UP'], ['bilan', 'Bilan et perspectives']]
       .map(([k, l]) => h('button', { class: 'tab' + (k === ETAT.onglet ? ' on' : ''), onclick: () => { ETAT.onglet = k; dessiner(); } }, l))));
@@ -95,6 +96,56 @@ async function rup(ctx) {
   }
   ouvrir = () => { choix.value = ETAT.up; dessiner(); };
   await dessiner();
+}
+
+/* ---------------------------------------------------------------- compilation des bilans de toutes les UP (circonscription)
+   Tableau 1 : résultats de fin d'année par UP (passage, examen blanc, CEP) et total de la CS ;
+   tableau 2 : disciplines à renforcer et thèmes programmés par UP. PDF, Word, Excel. */
+async function bilanDeUP(u, n) {
+  const sauve = ETAT.up; ETAT.up = n;
+  try {
+    const sg = suggerer(await aggMatieres(u)), rt = await lireRec(idTh(), 'rupthemes'), rf = await lireRec(idFin(), 'rupfin');
+    const fin = { ...(await finParDefaut(u)), ...((rf && rf.lignes) || {}) };
+    const auto = sg.map(s => s.theme).filter((t, i, a) => a.indexOf(t) === i);
+    return { n, fin, faibles: sg.map(s => s.lib + ' (' + fpct(s.taux) + ')').filter((t, i, a) => a.indexOf(t) === i),
+      themes: (rt ? String(rt.texte || '').split('\n') : auto).map(t => t.trim()).filter(Boolean) };
+  } finally { ETAT.up = sauve; }
+}
+const escC = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const blocFin = (v) => { const o = v || {}, b = { pG: nn(o.pG), pF: nn(o.pF), aG: nn(o.aG), aF: nn(o.aF) }; b.any = b.pG + b.pF + b.aG + b.aF > 0; return b; };
+const celFin = (b) => (b.any ? [b.pG + b.pF, b.aG + b.aF, fpct(tx(b.aG, b.pG)), fpct(tx(b.aF, b.pF)), fpct(tx(b.aG + b.aF, b.pG + b.pF))] : ['', '', '', '', '']);
+const TDC = 'border:1px solid #444;padding:3px 6px;text-align:center;font-size:11px';
+async function compilationHtml(u, ups) {
+  const L = []; for (const n of ups) L.push(await bilanDeUP(u, n));
+  const tot = {};
+  LIGNES_FIN.forEach(([k]) => { tot[k] = { pG: 0, pF: 0, aG: 0, aF: 0 }; L.forEach(x => { const b = blocFin(x.fin[k]); ['pG', 'pF', 'aG', 'aF'].forEach(c => { tot[k][c] += b[c]; }); }); tot[k].any = tot[k].pG + tot[k].pF + tot[k].aG + tot[k].aF > 0; });
+  const th = (t, o) => '<th style="' + TDC + ';background:#006633;color:#fff"' + (o || '') + '>' + escC(t) + '</th>';
+  const td = (t, tt, cl) => '<td style="' + TDC + (cl ? ';text-align:left' : '') + (tt ? ';background:#d9eadf;font-weight:bold' : '') + '">' + escC(t) + '</td>';
+  let s = '<h4 style="margin:14px 0 4px;color:#006633">Tableau 1 — Résultats de fin d’année par UP</h4><div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%"><thead><tr>' + th('Unité pédagogique', ' rowspan="2"')
+    + LIGNES_FIN.map(([, lib]) => th(lib, ' colspan="5"')).join('') + '</tr><tr>' + LIGNES_FIN.map(() => ['Présentés', 'Admis', '% G', '% F', '% T'].map(x => th(x)).join('')).join('') + '</tr></thead><tbody>';
+  L.forEach(x => { s += '<tr>' + td(x.n, false, true) + LIGNES_FIN.map(([k]) => celFin(blocFin(x.fin[k])).map(v => td(v)).join('')).join('') + '</tr>'; });
+  s += '<tr>' + td('TOTAL DE LA CS', true, true) + LIGNES_FIN.map(([k]) => celFin(tot[k]).map(v => td(v, true)).join('')).join('') + '</tr></tbody></table></div>';
+  s += '<h4 style="margin:14px 0 4px;color:#006633">Tableau 2 — Disciplines à renforcer et thèmes programmés pour ' + escC(anneeSuiv(ETAT.an)) + '</h4><div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%"><thead><tr>'
+    + th('Unité pédagogique') + th('Disciplines à renforcer') + th('Thèmes d’animation programmés') + '</tr></thead><tbody>'
+    + L.map(x => '<tr>' + td(x.n, false, true) + td(x.faibles.join(', ') || '—', false, true) + td(x.themes.join(' ; ') || 'aucun thème enregistré', false, true) + '</tr>').join('') + '</tbody></table></div>';
+  return s;
+}
+async function vueCompilation(u, ups) {
+  const corps = h('div', { html: await compilationHtml(u, ups) });
+  const sortir = async (mode) => {
+    const titre = 'COMPILATION DES BILANS DES UNITÉS PÉDAGOGIQUES — ANNÉE ' + ETAT.an, nom = 'Bilans_UP_' + ETAT.an;
+    const html = '<div><h3 style="text-align:center">RÉPUBLIQUE DU BÉNIN — MEMP</h3><h3 style="text-align:center;color:#006633">' + escC(titre) + '</h3>' + await compilationHtml(u, ups)
+      + '<p style="font-size:10px;color:#666">Conçu par Maître Aimé FACHOLA · Tél. +229 01 96 51 03 33</p></div>';
+    try {
+      if (mode === 'xlsx') { const b_ = await htmlVersXlsx('<html><head><meta charset="utf-8"></head><body>' + html + '</body></html>', 'Bilans des UP'); const a_ = document.createElement('a'); a_.href = URL.createObjectURL(b_); a_.download = 'Compilation_bilans_UP.xlsx'; document.body.appendChild(a_); a_.click(); setTimeout(() => { URL.revokeObjectURL(a_.href); a_.remove(); }, 1500); }
+      else if (window.DocExport) await window.DocExport.telecharger(mode, titre, html, nom);
+      else window.print();
+    } catch (e) { toast('Export impossible : ' + (e && e.message || e), 'err'); }
+  };
+  const b = (l, m) => h('button', { class: 'btn', onclick: () => sortir(m) }, l);
+  return card('Compilation des bilans des UP — année ' + ETAT.an,
+    h('p', { class: 'notes' }, 'Résultats de fin d’année de chaque unité pédagogique, total de la circonscription, disciplines à renforcer et thèmes programmés.'),
+    h('div', { class: 'actionbar' }, b('PDF', 'pdf'), b('Word', 'docx'), b('Excel', 'xlsx')), corps);
 }
 
 /** Vue d'ensemble de toutes les UP : écoles, membres, activités, taux d'exécution, participation, écoles ayant remis leurs chiffres. */
