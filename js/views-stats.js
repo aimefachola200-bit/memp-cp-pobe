@@ -13,7 +13,8 @@ import * as E from './effectifs-schema.js';
 import * as S from './stats-data.js';
 import { newBilan } from './bilan-schema.js';
 
-const ROUTES_ONGLET = { statscs: 'synthese', statszones: 'zones', statscep: 'cep', statsimport: 'import' };
+const ROUTES_ONGLET = { statscs: 'synthese', statspublic: 'public', statsprive: 'prive', statszones: 'zones', statscep: 'cep', statscep28: 'cep28', statsimport: 'import' };
+let FORCE = null;   // secteur imposé pendant la construction d'un tableau (exports)
 const ST = { onglet: '', annee: '', zone: 'CS', sect: 'all' };
 const ROMAIN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
 const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -61,13 +62,14 @@ export async function blocAccueil(ctx) {
     h('p', {}, btn('Importer / charger les données', 'statsimport', 'import')));
   const T = S.totaux(L), zs = S.zonesDe(ds);
   const stat = (n, l, r, o) => h('div', { class: 'stat', style: { cursor: 'pointer' }, onclick: () => go(r, o) }, h('b', S.fmtN(n)), h('span', l));
-  const rows = [...zs.map(z => [zlib(z), S.totaux(L.filter(e => e.zone === z))]), ['Circonscription scolaire', T]].map(([lib, t], i, a) => h('tr', { style: i === a.length - 1 ? { fontWeight: 'bold', background: '#d9eadf' } : {} },
+  const pubL = L.filter(e => e.sect === 'pub'), priL = L.filter(e => e.sect === 'pri');
+  const rows = [...zs.map(z => [zlib(z), S.totaux(L.filter(e => e.zone === z))]), ['Circonscription scolaire', T], ['dont écoles publiques', S.totaux(pubL)], ['dont écoles privées', S.totaux(priL)]].map(([lib, t], i, a) => h('tr', { style: i === a.length - 3 ? { fontWeight: 'bold', background: '#d9eadf' } : i > a.length - 3 ? { background: '#eef6f1' } : {} },
     h('td', { style: { textAlign: 'left' } }, lib), h('td', S.fmtN(t.n)), h('td', S.fmtN(t.ouv)), h('td', S.fmtN(t.G)), h('td', S.fmtN(t.F)), h('td', S.fmtN(t.T)), h('td', S.fmtN(t.ens)), h('td', S.fmtD(t.ouv ? t.T / t.ouv : null))));
   return h('div', { class: 'card' }, h('h3', 'Statistiques de la circonscription — apprenants et personnel'),
     h('div', { class: 'cards' }, stat(L.length, 'écoles (EP + EM, public et privé)', 'statscs', 'synthese'), stat(T.T, 'apprenants (' + S.fmtN(T.G) + ' G / ' + S.fmtN(T.F) + ' F)', 'statscs', 'synthese'),
-      stat(T.ens, 'enseignants', 'statscs', 'personnel'), stat(S.totalCep(S.lignesCep(ds)).cg + S.totalCep(S.lignesCep(ds)).cf, 'candidats prévus au CEP', 'statscep', 'cep')),
+      stat(T.ens, 'enseignants', 'statscs', 'personnel'), stat(S.totalCep(S.lignesCep(ds)).cg + S.totalCep(S.lignesCep(ds)).cf, 'candidats prévus au CEP 2027', 'statscep', 'cep'), stat(S.totalCep(S.lignesCep(ds)).pg + S.totalCep(S.lignesCep(ds)).pf, 'prévus au CEP 2028', 'statscep28', 'cep28')),
     h('div', { class: 'tbl-wrap', style: { overflowX: 'auto' } }, h('table', { class: 'eff' }, h('thead', h('tr', ...['Niveau', 'Écoles', 'Classes', 'Garçons', 'Filles', 'Apprenants', 'Enseignants', 'App./classe'].map(t => h('th', t)))), h('tbody', rows))),
-    h('p', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '8px' } }, btn('Synthèse et écarts types', 'statscs', 'synthese'), btn('Par zone et CS', 'statszones', 'zones'), btn('Candidats CEP 2027', 'statscep', 'cep'), btn('Import / Export', 'statsimport', 'import')));
+    h('p', { style: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '8px' } }, btn('Circonscription', 'statscs', 'synthese'), btn('Public', 'statspublic', 'public'), btn('Privé', 'statsprive', 'prive'), btn('Par zone et CS', 'statszones', 'zones'), btn('CEP 2027', 'statscep', 'cep'), btn('Prévision CEP 2028', 'statscep28', 'cep28'), btn('Import / Export', 'statsimport', 'import')));
 }
 
 /** Première ouverture dans la CS de Pobè : intègre les données des fichiers Excel de 2026-2027 fournies avec l'application */
@@ -91,7 +93,7 @@ async function chargerDs(u, annee, creer = true) {
 
 async function ecran(ctx) {
   const u = ctx.user;
-  ctx.title('Statistiques de la circonscription', 'Apprenants et personnel (public / privé, EP / EM), classes, zones pédagogiques, CEP — import et export Excel, Word, PDF');
+  ctx.title('Statistiques de la circonscription', 'Bilan de la circonscription, public et privé séparés, zones pédagogiques, CEP 2027 et prévision CEP 2028 — import et export Excel, Word, PDF');
   const holder = h('div'); ctx.el.append(holder);
   let ds = null, schools = [], rapport = null;
   const ANNEES = [];
@@ -114,53 +116,58 @@ async function ecran(ctx) {
   }
 
   /* ---------- sélection (zone, secteur) ---------- */
-  const filtre = (e) => (ST.zone === 'CS' || e.zone === ST.zone) && (ST.sect === 'all' || e.sect === ST.sect);
+  /** secteur effectif : onglets Public / Privé = leur secteur ; onglet Circonscription = tous ; ailleurs, le sélecteur */
+  const secteur = () => FORCE || (ST.onglet === 'public' ? 'pub' : ST.onglet === 'prive' ? 'pri' : ST.onglet === 'synthese' ? 'all' : ST.sect);
+  const filtre = (e) => (ST.zone === 'CS' || e.zone === ST.zone) && (secteur() === 'all' || e.sect === secteur());
   const liste = () => S.listeEcoles(ds).filter(filtre);
-  const libPerim = () => (ST.zone === 'CS' ? 'Circonscription scolaire' : zlib(ST.zone)) + (ST.sect === 'all' ? '' : ' — ' + S.SECT[ST.sect]);
+  const listeS = (sect) => S.listeEcoles(ds).filter(e => sect === 'all' || e.sect === sect);
+  const libPerim = () => (ST.zone === 'CS' ? 'Circonscription scolaire' : zlib(ST.zone)) + (secteur() === 'all' ? ' — public et privé' : ' — ' + S.SECT[secteur()]);
 
   /* ---------- spécifications ---------- */
   function specBilan(L) {
+    const sc = secteur();
     const ligne = (lib, l, s = '') => { const T = S.totaux(l); return { s, c: [lib + (T.ouvEst ? ' *' : ''), T.n, T.ouv, T.G, T.F, T.T, S.fmtP(S.pct(T.F, T.T)), T.ens, S.fmtD(T.ouv ? T.T / T.ouv : null), S.fmtD(T.ens ? T.T / T.ens : null)] }; };
     const g = (k) => L.filter(S.GROUPES.find(x => x[0] === k)[2]);
     const ep = L.filter(e => e.niv === 'EP'), em = L.filter(e => e.niv === 'EM');
-    return { titre: 'Bilan des écoles et des apprenants — ' + libPerim(), note: '* classes du privé estimées (un cours renseigné = une classe) : le fichier du privé ne donne pas le nombre de classes.',
+    return { titre: 'Bilan des écoles et des apprenants — ' + libPerim(), note: sc === 'pub' ? '' : '* classes du privé estimées (un cours renseigné = une classe) : le fichier du privé ne donne pas le nombre de classes.',
       head: [ent(['Catégorie', 'Écoles', 'Classes / sections ouvertes', 'Garçons', 'Filles', 'Total apprenants', '% de filles', 'Enseignants', 'Apprenants par classe', 'Apprenants par enseignant'])],
-      rows: [ligne('Écoles primaires publiques', g('EP:pub')), ligne('Écoles primaires privées', g('EP:pri')), ligne('TOTAL ÉCOLES PRIMAIRES', ep, 'sub'),
-        ligne('Écoles maternelles publiques', g('EM:pub')), ligne('Écoles maternelles privées', g('EM:pri')), ligne('TOTAL ÉCOLES MATERNELLES', em, 'sub'), ligne('ENSEMBLE EP + EM', L, 'tot')] };
+      rows: [...(sc !== 'pri' ? [ligne('Écoles primaires publiques', g('EP:pub'))] : []), ...(sc !== 'pub' ? [ligne('Écoles primaires privées', g('EP:pri'))] : []), ligne('TOTAL ÉCOLES PRIMAIRES', ep, 'sub'),
+        ...(sc !== 'pri' ? [ligne('Écoles maternelles publiques', g('EM:pub'))] : []), ...(sc !== 'pub' ? [ligne('Écoles maternelles privées', g('EM:pri'))] : []), ligne('TOTAL ÉCOLES MATERNELLES', em, 'sub'), ligne(sc === 'all' ? 'ENSEMBLE EP + EM' : 'ENSEMBLE EP + EM — ' + S.SECT[sc].toLowerCase(), L, 'tot')] };
   }
   function specCours(L) {
+    const sc = secteur();
     const lig = (lib, l, s) => ({ s, c: [lib].concat(triG(S.totaux(l), S.CLS), gft([S.totaux(l).G, S.totaux(l).F])) });
     const g = (k) => L.filter(S.GROUPES.find(x => x[0] === k)[2]), ep = L.filter(e => e.niv === 'EP');
     const lm = (lib, l, s) => { const T = S.totaux(l); return { s, c: [lib].concat(triG(T, S.EMS), gft([T.G, T.F])) }; };
     return [{ titre: 'Effectifs des apprenants par cours — écoles primaires — ' + libPerim(), head: [[['Catégorie', 1, 2]].concat(S.CLS.map(c => [c, 3, 1]), [['TOTAL', 3, 1]]), [].concat(...Array(7).fill(GFT)).map(x => [x, 1, 1])],
-      rows: [lig('Écoles primaires publiques', g('EP:pub'), ''), lig('Écoles primaires privées', g('EP:pri'), ''), lig('TOTAL ÉCOLES PRIMAIRES', ep, 'tot')] },
+      rows: [...(sc !== 'pri' ? [lig('Écoles primaires publiques', g('EP:pub'), '')] : []), ...(sc !== 'pub' ? [lig('Écoles primaires privées', g('EP:pri'), '')] : []), lig('TOTAL ÉCOLES PRIMAIRES', ep, 'tot')] },
     { titre: 'Effectifs des enfants par section — écoles maternelles — ' + libPerim(), head: [[['Catégorie', 1, 2], ['Section des petits', 3, 1], ['Section des grands', 3, 1], ['TOTAL', 3, 1]], [].concat(...Array(3).fill(GFT)).map(x => [x, 1, 1])],
-      rows: [lm('Écoles maternelles publiques', g('EM:pub'), ''), lm('Écoles maternelles privées', g('EM:pri'), ''), lm('TOTAL ÉCOLES MATERNELLES', L.filter(e => e.niv === 'EM'), 'tot')] }];
+      rows: [...(sc !== 'pri' ? [lm('Écoles maternelles publiques', g('EM:pub'), '')] : []), ...(sc !== 'pub' ? [lm('Écoles maternelles privées', g('EM:pri'), '')] : []), lm('TOTAL ÉCOLES MATERNELLES', L.filter(e => e.niv === 'EM'), 'tot')] }];
   }
   function specZones() {
-    const tous = S.listeEcoles(ds).filter(e => ST.sect === 'all' || e.sect === ST.sect), zs = [...S.zonesDe(ds)];
+    const tous = listeS(secteur()), zs = [...S.zonesDe(ds)];
     if (tous.some(e => !e.zone)) zs.push('');
     const ligne = (lib, l, s) => { const em = S.totaux(l.filter(e => e.niv === 'EM')), ep = S.totaux(l.filter(e => e.niv === 'EP')), T = S.totaux(l);
       return { s, c: [lib, em.n, ep.n, em.ouv, ep.ouv, em.G, em.F, em.T, ep.G, ep.F, ep.T, T.G, T.F, T.T, S.fmtP(S.pct(T.F, T.T)), em.ens, ep.ens, T.ens] }; };
-    return { titre: 'Synthèse par zone pédagogique et pour la circonscription scolaire' + (ST.sect === 'all' ? '' : ' — ' + S.SECT[ST.sect]),
+    return { titre: 'Synthèse par zone pédagogique et pour la circonscription scolaire' + (secteur() === 'all' ? ' — public et privé' : ' — ' + S.SECT[secteur()]),
       head: [[['Niveau', 1, 2], ['Écoles', 2, 1], ['Classes / sections', 2, 1], ['Maternelles', 3, 1], ['Primaires', 3, 1], ['Ensemble des apprenants', 3, 1], ['% filles', 1, 2], ['Enseignants', 3, 1]],
         ['EM', 'EP', 'EM', 'EP', 'G', 'F', 'T', 'G', 'F', 'T', 'G', 'F', 'T', 'EM', 'EP', 'Total'].map(x => [x, 1, 1])],
       rows: [...zs.map(z => ligne(zlib(z), tous.filter(e => e.zone === z), '')), ligne('TOTAL CIRCONSCRIPTION SCOLAIRE', tous, 'tot')] };
   }
   function specZonesCat() {
-    const tous = S.listeEcoles(ds), zs = [...S.zonesDe(ds)];
+    const tous = listeS(secteur()), zs = [...S.zonesDe(ds)], GR = S.GROUPES.filter(([k]) => secteur() === 'all' || k.endsWith(secteur()));
     const rows = [];
     for (const z of zs) {
       rows.push({ s: 'grp', c: [zlib(z)] });
-      for (const [k, lib, fn] of S.GROUPES) { const T = S.totaux(tous.filter(e => e.zone === z && fn(e))); rows.push([lib, T.n, T.ouv, T.G, T.F, T.T, T.ens, S.fmtD(T.ouv ? T.T / T.ouv : null)]); }
+      for (const [k, lib, fn] of GR) { const T = S.totaux(tous.filter(e => e.zone === z && fn(e))); rows.push([lib, T.n, T.ouv, T.G, T.F, T.T, T.ens, S.fmtD(T.ouv ? T.T / T.ouv : null)]); }
     }
     rows.push({ s: 'grp', c: ['Circonscription scolaire'] });
-    for (const [k, lib, fn] of S.GROUPES) { const T = S.totaux(tous.filter(fn)); rows.push({ s: 'sub', c: [lib, T.n, T.ouv, T.G, T.F, T.T, T.ens, S.fmtD(T.ouv ? T.T / T.ouv : null)] }); }
+    for (const [k, lib, fn] of GR) { const T = S.totaux(tous.filter(fn)); rows.push({ s: 'sub', c: [lib, T.n, T.ouv, T.G, T.F, T.T, T.ens, S.fmtD(T.ouv ? T.T / T.ouv : null)] }); }
     const T = S.totaux(tous); rows.push({ s: 'tot', c: ['ENSEMBLE', T.n, T.ouv, T.G, T.F, T.T, T.ens, S.fmtD(T.ouv ? T.T / T.ouv : null)] });
     return { titre: 'Zones pédagogiques : détail par catégorie d’école', head: [ent(['Zone / catégorie', 'Écoles', 'Classes / sections', 'Garçons', 'Filles', 'Apprenants', 'Enseignants', 'Apprenants par classe'])], rows };
   }
   function specEcarts() {
-    const tous = S.listeEcoles(ds).filter(e => e.niv === 'EP' && (ST.sect === 'all' || e.sect === ST.sect)), zs = S.zonesDe(ds);
+    const tous = listeS(secteur()).filter(e => e.niv === 'EP'), zs = S.zonesDe(ds);
     const perims = [['Circonscription scolaire', tous], ...zs.map(z => [zlib(z), tous.filter(e => e.zone === z)])];
     const rows = [];
     const noms = S.indicateurs(tous).map(x => x[0]);
@@ -168,7 +175,7 @@ async function ecran(ctx) {
       rows.push({ s: 'grp', c: [nom] });
       for (const [lib, l] of perims) { const d = S.indicateurs(l)[i][1], cv = d.moy ? 100 * d.et / d.moy : null; rows.push([lib, d.n, S.fmtD(d.moy), S.fmtD(d.et), S.fmtD(d.min), S.fmtD(d.max), S.fmtP(cv === null ? null : Math.round(cv * 10) / 10)]); }
     });
-    return { titre: 'Écoles primaires : moyennes et écarts types', note: 'Écart type de population calculé sur les écoles ayant des effectifs ; coefficient de variation = écart type ÷ moyenne.',
+    return { titre: 'Écoles primaires : moyennes et écarts types — ' + (secteur() === 'all' ? 'public et privé' : S.SECT[secteur()]), note: 'Écart type de population calculé sur les écoles ayant des effectifs ; coefficient de variation = écart type ÷ moyenne.',
       head: [ent(['Indicateur / périmètre', 'Écoles', 'Moyenne', 'Écart type', 'Minimum', 'Maximum', 'Coefficient de variation'])], rows };
   }
   function specEcolesEP(L) {
@@ -203,19 +210,58 @@ async function ecran(ctx) {
     const em = L.filter(e => e.niv === 'EM' && e.sect === 'pub'); let q = 0;
     const rows3 = em.map(e => { const pt = e.pt || {}; return [++q, e.nom, e.zone ? ROMAIN[+e.zone] || e.zone : '', (e.cl && e.cl.aut) || 0, (e.cl && e.cl.ouv) || 0, pt.present ?? '', pt.deficit ?? '', pt.obs || '']; });
     const Q = S.totaux(em); rows3.push({ s: 'tot', c: ['', 'TOTAL', '', Q.aut, Q.ouv, Q.ens, Q.deficit, ''] });
-    const out = [{ titre: 'Personnel enseignant des écoles primaires publiques — ' + libPerim(), note: 'Déficit négatif = enseignants manquants (point du personnel du 08/10/2026).',
-      head: [[['N°', 1, 2], ['École', 1, 2], ['Zone', 1, 2], ['FE', 2, 1], ['ACDPE', 2, 1], ['AME', 2, 1], ['Autres', 2, 1], ['Total', 1, 2], ['Présents (point)', 1, 2], ['Déficit', 1, 2]], ['M', 'F', 'M', 'F', 'M', 'F', 'M', 'F'].map(x => [x, 1, 1])], rows }];
+    const out = ls.length ? [{ titre: 'Personnel enseignant des écoles primaires publiques — ' + libPerim(), note: 'Déficit négatif = enseignants manquants (point du personnel du 08/10/2026).',
+      head: [[['N°', 1, 2], ['École', 1, 2], ['Zone', 1, 2], ['FE', 2, 1], ['ACDPE', 2, 1], ['AME', 2, 1], ['Autres', 2, 1], ['Total', 1, 2], ['Présents (point)', 1, 2], ['Déficit', 1, 2]], ['M', 'F', 'M', 'F', 'M', 'F', 'M', 'F'].map(x => [x, 1, 1])], rows }] : [];
     if (pri.length) out.push({ titre: 'Personnel des écoles privées — ' + libPerim(), head: [ent(['N°', 'École', 'Niveau', 'Zone', 'Hommes', 'Femmes', 'Total'])], rows: rows2 });
     if (em.length) out.push({ titre: 'Écoles maternelles publiques : sections et enseignants — ' + libPerim(), head: [ent(['N°', 'École', 'Zone', 'Sections autorisées', 'Sections ouvertes', 'Éducateurs présents', 'Déficit', 'Observation'])], rows: rows3 });
     return out;
   }
   const lignesCep = () => S.lignesCep(ds, filtre);
+  const zl = (e) => (e.zone ? ROMAIN[+e.zone] || e.zone : '');
+  /** lignes d'école groupées par secteur (public, privé) avec sous-totaux, puis total */
+  function groupes(L, ligne, tot, nbc) {
+    const rows = []; let n = 0; const sects = secteur() === 'all' ? ['pub', 'pri'] : [secteur()];
+    for (const s of sects) {
+      const Ls = L.filter(l => l.e.sect === s); if (!Ls.length) continue;
+      if (sects.length > 1) rows.push({ s: 'grp', c: ['Écoles ' + (s === 'pub' ? 'publiques' : 'privées')] });
+      for (const l of Ls) rows.push(ligne(l, ++n));
+      if (sects.length > 1) rows.push({ s: 'sub', c: tot('Total ' + (s === 'pub' ? 'public' : 'privé'), Ls) });
+    }
+    rows.push({ s: 'tot', c: tot('TOTAL' + (secteur() === 'all' ? ' CIRCONSCRIPTION' : ' ' + S.SECT[secteur()].toUpperCase()), L) });
+    return rows;
+  }
+  /** synthèse par zone des candidats : public, privé, ensemble */
+  function specCepZones(mode) {
+    const toutes = S.lignesCep(ds, (e) => secteur() === 'all' || e.sect === secteur()), zs = [...S.zonesDe(ds)];
+    if (toutes.some(l => !l.e.zone)) zs.push('');
+    const v = (l) => (mode === 28 ? [l.pg, l.pf] : [l.cg, l.cf]);
+    const som = (Ls) => Ls.reduce((a, l) => { const [g, f] = v(l); return [a[0] + g, a[1] + f]; }, [0, 0]);
+    const ligne = (lib, Ls, s) => { const p = som(Ls.filter(l => l.e.sect === 'pub')), q = som(Ls.filter(l => l.e.sect === 'pri')), t = som(Ls); return { s, c: [lib, Ls.filter(l => v(l)[0] + v(l)[1] > 0).length, ...gft(p), ...gft(q), ...gft(t)] }; };
+    return { titre: mode === 28 ? 'Prévision du CEP de juin 2028 : synthèse par zone pédagogique' : 'Candidats au CEP de juin 2027 : synthèse par zone pédagogique',
+      head: [[['Zone', 1, 2], ['Écoles', 1, 2], ['Public', 3, 1], ['Privé', 3, 1], ['Ensemble', 3, 1]], [...GFT, ...GFT, ...GFT].map(x => [x, 1, 1])],
+      rows: [...zs.map(z => ligne(zlib(z), toutes.filter(l => (l.e.zone || '') === z), '')), ligne('CIRCONSCRIPTION SCOLAIRE', toutes, 'tot')] };
+  }
   function specCep() {
-    const L = lignesCep(); let n = 0;
-    const rows = L.map(l => [++n, l.e.nom, l.e.sect === 'pri' ? 'Privé' : 'Public', l.e.zone ? ROMAIN[+l.e.zone] || l.e.zone : '', ...gft(l.cm2), l.cg, l.cf, l.cg + l.cf, ...gft(l.cm1), l.tg, l.tf, l.pg, l.pf, l.pg + l.pf]);
-    const T = S.totalCep(L); rows.push({ s: 'tot', c: ['', 'TOTAL', '', '', T.m2g, T.m2f, T.m2g + T.m2f, T.cg, T.cf, T.cg + T.cf, T.m1g, T.m1f, T.m1g + T.m1f, S.fmtP(S.pct(T.pg, T.m1g)), S.fmtP(S.pct(T.pf, T.m1f)), T.pg, T.pf, T.pg + T.pf] });
-    return { titre: 'Candidats au CEP de juin 2027 et prévision des élèves de CM2 en 2027-2028 — ' + libPerim(), note: 'Candidats prévus = effectif du CM2 (modifiable). Prévision CM2 2027-2028 = effectif du CM1 × taux de passage par sexe (modifiable).',
-      head: [[['N°', 1, 2], ['École', 1, 2], ['Secteur', 1, 2], ['Zone', 1, 2], ['CM2 en 2026-2027', 3, 1], ['Candidats prévus au CEP', 3, 1], ['CM1 en 2026-2027', 3, 1], ['Taux de passage', 2, 1], ['CM2 prévus 2027-2028', 3, 1]], [...GFT, ...GFT, ...GFT, 'G %', 'F %', ...GFT].map(x => [x, 1, 1])], rows };
+    const L = lignesCep();
+    const rows = groupes(L, (l, n) => [n, l.e.nom, zl(l.e), ...gft(l.cm2), l.cg, l.cf, l.cg + l.cf], (lib, Ls) => { const T = S.totalCep(Ls); return [lib, '', '', T.m2g, T.m2f, T.m2g + T.m2f, T.cg, T.cf, T.cg + T.cf]; });
+    return { titre: 'Candidats au CEP de juin 2027 (élèves du CM2 de 2026-2027) — ' + libPerim(), note: 'Candidats prévus = effectif du CM2 par sexe (modifiable dans l’application).',
+      head: [[['N°', 1, 2], ['École', 1, 2], ['Zone', 1, 2], ['CM2 en 2026-2027', 3, 1], ['Candidats prévus au CEP 2027', 3, 1]], [...GFT, ...GFT].map(x => [x, 1, 1])], rows };
+  }
+  function specCep28() {
+    const L = lignesCep();
+    const rows = groupes(L, (l, n) => [n, l.e.nom, zl(l.e), ...gft(l.cm1), l.tg, l.tf, l.pg, l.pf, l.pg + l.pf], (lib, Ls) => { const T = S.totalCep(Ls); return [lib, '', '', T.m1g, T.m1f, T.m1g + T.m1f, S.fmtP(S.pct(T.pg, T.m1g)), S.fmtP(S.pct(T.pf, T.m1f)), T.pg, T.pf, T.pg + T.pf]; });
+    return { titre: 'Prévision du CEP de juin 2028 (CM1 de 2026-2027 devenant CM2 en 2027-2028) — ' + libPerim(), note: 'Effectif prévu = effectif du CM1 par sexe × taux de passage (modifiable : taux par défaut du public et du privé, ou école par école).',
+      head: [[['N°', 1, 2], ['École', 1, 2], ['Zone', 1, 2], ['CM1 en 2026-2027', 3, 1], ['Taux de passage (%)', 2, 1], ['Candidats prévus au CEP 2028', 3, 1]], [...GFT, 'G', 'F', ...GFT].map(x => [x, 1, 1])], rows };
+  }
+  /** comparaison public / privé par zone (circonscription) */
+  function specPartPrive() {
+    const tous = S.listeEcoles(ds), zs = [...S.zonesDe(ds)]; if (tous.some(e => !e.zone)) zs.push('');
+    const ligne = (lib, l, s) => { const p = S.totaux(l.filter(e => e.sect === 'pub')), q = S.totaux(l.filter(e => e.sect === 'pri')), T = S.totaux(l);
+      return { s, c: [lib, p.n, q.n, p.ouv, q.ouv + (q.ouvEst ? ' *' : ''), p.G, p.F, p.T, q.G, q.F, q.T, T.T, S.fmtP(S.pct(q.T, T.T)), p.ens, q.ens] }; };
+    return { titre: 'Public et privé : comparaison par zone pédagogique', note: '* classes du privé estimées. La part du privé est calculée sur le nombre d’apprenants.',
+      head: [[['Zone', 1, 2], ['Écoles', 2, 1], ['Classes / sections', 2, 1], ['Apprenants du public', 3, 1], ['Apprenants du privé', 3, 1], ['Total apprenants', 1, 2], ['Part du privé', 1, 2], ['Enseignants', 2, 1]],
+        ['Public', 'Privé', 'Public', 'Privé', 'G', 'F', 'T', 'G', 'F', 'T', 'Public', 'Privé'].map(x => [x, 1, 1])],
+      rows: [...zs.map(z => ligne(zlib(z), tous.filter(e => (e.zone || '') === z), '')), ligne('CIRCONSCRIPTION SCOLAIRE', tous, 'tot')] };
   }
   /** Tableau « 1. Données statistiques » du bilan trimestriel : 3 zones pédagogiques et total CS */
   function ups(z) { const s = schools.filter(x => String(x.numZone) === String(z)); return { ep: new Set(s.filter(x => x.cycle === 'Primaire' && x.up).map(x => x.up)).size, em: new Set(s.filter(x => x.cycle === 'Maternelle' && x.up).map(x => x.up)).size }; }
@@ -235,13 +281,28 @@ async function ecran(ctx) {
 
   /* ---------- exports ---------- */
   const nomCs = () => ((schools[0] && schools[0].nomCs) ? 'Circonscription scolaire de ' + schools[0].nomCs : 'Circonscription scolaire');
+  /** tableaux d'un secteur (public, privé) ou de la circonscription (all) pour toute la circonscription */
+  function specsSecteur(sect) {
+    const z0 = ST.zone, f0 = FORCE; ST.zone = 'CS'; FORCE = sect;
+    try {
+      const L = liste(), s = [specBilan(L), ...specCours(L), specZones(), specZonesCat(), specEcarts(), specEcolesEP(L), specEcolesEM(L)];
+      if (sect !== 'pri') s.push(specClasses(L));
+      s.push(...specPersonnel(L)); return s;
+    } finally { ST.zone = z0; FORCE = f0; }
+  }
+  const CLES = { synthese: 'BILAN DE LA CIRCONSCRIPTION (PUBLIC ET PRIVÉ)', public: 'STATISTIQUES DES ÉCOLES PUBLIQUES', prive: 'STATISTIQUES DES ÉCOLES PRIVÉES', zones: 'STATISTIQUES PAR ZONE PÉDAGOGIQUE ET CS', ecoles: 'STATISTIQUES PAR ÉCOLE', classes: 'CLASSES ET SECTIONS', personnel: 'PERSONNEL ENSEIGNANT',
+    cep: 'CANDIDATS AU CEP DE JUIN 2027', cep28: 'PRÉVISION DU CEP DE JUIN 2028', bilan: 'BILAN TRIMESTRIEL — DONNÉES STATISTIQUES', tout: 'DOSSIER STATISTIQUE COMPLET' };
   function docHtml(cle) {
     const L = liste();
-    const specs = cle === 'synthese' ? [specBilan(L), ...specCours(L), specEcarts()] : cle === 'zones' ? [specZones(), specZonesCat(), specBilan(S.listeEcoles(ds).filter(e => ST.sect === 'all' || e.sect === ST.sect))]
-      : cle === 'ecoles' ? [specEcolesEP(L), specEcolesEM(L)] : cle === 'classes' ? [specClasses(L)] : cle === 'personnel' ? specPersonnel(L) : cle === 'cep' ? [specCep()]
-      : cle === 'bilan' ? [specBilanT1()] : [specBilan(S.listeEcoles(ds)), ...specCours(S.listeEcoles(ds)), specZones(), specZonesCat(), specEcarts(), specEcolesEP(S.listeEcoles(ds)), specEcolesEM(S.listeEcoles(ds)), specClasses(S.listeEcoles(ds)), ...specPersonnel(S.listeEcoles(ds)), specCep()];
-    const T = { synthese: 'SYNTHÈSE DES STATISTIQUES', zones: 'STATISTIQUES PAR ZONE PÉDAGOGIQUE ET CS', ecoles: 'STATISTIQUES PAR ÉCOLE', classes: 'CLASSES ET SECTIONS', personnel: 'PERSONNEL ENSEIGNANT', cep: 'CANDIDATS AU CEP ET PRÉVISIONS', bilan: 'BILAN TRIMESTRIEL — DONNÉES STATISTIQUES', tout: 'DOSSIER STATISTIQUE COMPLET' }[cle] || 'STATISTIQUES';
-    const titre = T + ' — ' + ST.annee;
+    const circ = () => { const z0 = ST.zone, f0 = FORCE; ST.zone = 'CS'; FORCE = 'all'; try { const A = liste(); return [specBilan(A), specPartPrive(), ...specCours(A), specZones(), specZonesCat(), specEcarts()]; } finally { ST.zone = z0; FORCE = f0; } };
+    const cepAvec = (fn) => { const z0 = ST.zone, f0 = FORCE; ST.zone = 'CS'; FORCE = 'all'; try { return fn(); } finally { ST.zone = z0; FORCE = f0; } };
+    const specs = cle === 'synthese' ? circ() : cle === 'public' ? specsSecteur('pub') : cle === 'prive' ? specsSecteur('pri')
+      : cle === 'zones' ? [specZones(), specZonesCat(), specBilan(listeS(secteur()))]
+      : cle === 'ecoles' ? [specEcolesEP(L), specEcolesEM(L)] : cle === 'classes' ? [specClasses(L)] : cle === 'personnel' ? specPersonnel(L)
+      : cle === 'cep' ? [specCepZones(27), specCep()] : cle === 'cep28' ? [specCepZones(28), specCep28()]
+      : cle === 'bilan' ? [specBilanT1()]
+      : [...circ(), ...cepAvec(() => [specCepZones(27), specCep(), specCepZones(28), specCep28()]), { titre: 'PARTIE PUBLIC', head: [[['', 1, 1]]], rows: [] }, ...specsSecteur('pub'), { titre: 'PARTIE PRIVÉ', head: [[['', 1, 1]]], rows: [] }, ...specsSecteur('pri')];
+    const titre = (CLES[cle] || 'STATISTIQUES') + ' — ' + ST.annee;
     return { titre, html: '<div><style>@page{size:A4 landscape;margin:10mm}</style><h3 style="text-align:center">RÉPUBLIQUE DU BÉNIN — MEMP</h3><p style="text-align:center">' + esc(nomCs()) + '</p><h3 style="text-align:center;color:#006633">' + esc(titre) + '</h3>'
       + specs.map(htmlSpec).join('') + '<p style="font-size:10px;color:#666">Conçu par Maître Aimé FACHOLA · Tél. +229 01 96 51 03 33</p></div>' };
   }
@@ -261,11 +322,19 @@ async function ecran(ctx) {
   const tables = (specs) => h('div', { html: specs.map(htmlSpec).join('') });
   const sel = (k, opts) => h('select', { class: 'search', style: { maxWidth: '230px' }, onchange: (e) => { ST[k] = e.target.value; if (k === 'annee') ds = null; draw(); } }, opts.map(([v, l]) => h('option', { value: v, selected: ST[k] === v }, l)));
 
+  const stat = (n, l) => h('div', { class: 'stat' }, h('b', S.fmtN(n)), h('span', l));
+  const cartesCep = (L) => { const a = S.totalCep(L); return [stat(a.cg + a.cf, 'candidats prévus au CEP 2027 (' + a.cg + ' G / ' + a.cf + ' F)'), stat(a.pg + a.pf, 'candidats prévus au CEP 2028 (' + a.pg + ' G / ' + a.pf + ' F)')]; };
   function vueSynthese() {
-    const L = liste(), T = S.totaux(L), tCep = S.totalCep(lignesCep());
-    const stat = (n, l) => h('div', { class: 'stat' }, h('b', S.fmtN(n)), h('span', l));
-    return [h('div', { class: 'cards' }, stat(T.n, 'écoles'), stat(T.T, 'apprenants (' + S.fmtN(T.G) + ' G / ' + S.fmtN(T.F) + ' F)'), stat(T.ouv, 'classes / sections ouvertes'), stat(T.ens, 'enseignants'), stat(tCep.cg + tCep.cf, 'candidats prévus au CEP')),
-      barre('synthese'), tables([specBilan(L), ...specCours(L), specEcarts()])];
+    const L = liste(), T = S.totaux(L), P = S.totaux(L.filter(e => e.sect === 'pub')), Q = S.totaux(L.filter(e => e.sect === 'pri'));
+    return [h('p', { class: 'sub' }, 'Bilan de la circonscription : toutes les écoles, publiques et privées. Le détail du public et celui du privé sont dans les onglets « Public » et « Privé ».'),
+      h('div', { class: 'cards' }, stat(T.n, 'écoles'), stat(T.T, 'apprenants (' + S.fmtN(T.G) + ' G / ' + S.fmtN(T.F) + ' F)'), stat(P.T, 'apprenants du public'), stat(Q.T, 'apprenants du privé (' + S.fmtD(S.pct(Q.T, T.T)) + ' %)'), stat(T.ouv, 'classes / sections ouvertes'), stat(T.ens, 'enseignants'), ...cartesCep(lignesCep())),
+      barre('synthese'), tables([specBilan(L), specPartPrive(), ...specCours(L), specEcarts()])];
+  }
+  function vueSecteur() {
+    const L = liste(), T = S.totaux(L), pri = secteur() === 'pri';
+    return [h('p', { class: 'sub' }, pri ? 'Écoles privées à part : leurs effectifs, leur personnel et leur synthèse par zone. Le nombre de classes du privé est estimé (un cours renseigné = une classe) car le fichier ne le donne pas.' : 'Écoles publiques : effectifs, classes, personnel et synthèse par zone.'),
+      h('div', { class: 'cards' }, stat(T.n, pri ? 'écoles privées' : 'écoles publiques'), stat(T.T, 'apprenants (' + S.fmtN(T.G) + ' G / ' + S.fmtN(T.F) + ' F)'), stat(T.ouv, 'classes / sections' + (pri ? ' (estimées)' : '')), stat(T.ens, 'enseignants'), ...cartesCep(lignesCep())),
+      barre(pri ? 'prive' : 'public'), tables([specBilan(L), specZones(), specZonesCat(), ...specCours(L), specEcarts(), specCepZones(27), specCepZones(28)]), tables([specEcolesEP(L), specEcolesEM(L), ...specPersonnel(L)])];
   }
   function vueZones() {
     return [h('p', { class: 'sub' }, 'La circonscription compte 3 zones pédagogiques. Chaque école est rattachée à sa zone (modifiable dans l’onglet « Par école »).'), barre('zones'), tables([specZones(), specZonesCat()])];
@@ -276,23 +345,35 @@ async function ecran(ctx) {
     return [barre('ecoles'), sans.length ? h('div', { class: 'card', style: { borderColor: '#c60' } }, h('b', sans.length + ' école(s) sans zone : choisissez la zone'), h('div', {}, sans.map(e => h('p', {}, e.nom + ' (' + (e.sect === 'pri' ? 'privé' : 'public') + ') ', zsel(e))))) : null,
       tables([specEcolesEP(L), specEcolesEM(L)])];
   }
-  function vueCep() {
-    const L = lignesCep(), T = S.totalCep(L);
+  function vueCep(mode) {
+    const L = lignesCep(), T = S.totalCep(L), m28 = mode === 28;
     const champ = (e, k, val, base_, w = '54px') => h('input', { type: 'number', min: '0', style: { width: w }, value: val, title: 'Valeur du fichier : ' + base_,
       onchange: async (ev) => { const o = ds.cep[e.k] = ds.cep[e.k] || {}; if (ev.target.value === '') delete o[k]; else o[k] = +ev.target.value; await sauver(); draw(); } });
-    const tdc = (x) => h('td', {}, x);
-    const rows = L.map((l, i) => h('tr', { style: l.modif ? { background: '#fffbe6' } : {} }, h('td', i + 1), h('td', { style: { textAlign: 'left' } }, l.e.nom), h('td', l.e.sect === 'pri' ? 'Privé' : 'Public'), h('td', l.e.zone ? ROMAIN[+l.e.zone] || l.e.zone : '—'),
-      h('td', l.cm2[0] + ' / ' + l.cm2[1]), tdc(champ(l.e, 'cg', l.cg, l.cm2[0])), tdc(champ(l.e, 'cf', l.cf, l.cm2[1])), h('td', l.cg + l.cf),
-      h('td', l.cm1[0] + ' / ' + l.cm1[1]), tdc(champ(l.e, 'tg', l.tg, ds.tauxDefaut[0], '50px')), tdc(champ(l.e, 'tf', l.tf, ds.tauxDefaut[1], '50px')), h('td', l.pg), h('td', l.pf), h('td', l.pg + l.pf),
-      h('td', btn('Valeurs du fichier', async () => { delete ds.cep[l.e.k]; await sauver(); draw(); }))));
-    const defG = h('input', { type: 'number', min: '0', max: '100', style: { width: '56px' }, value: ds.tauxDefaut[0] }), defF = h('input', { type: 'number', min: '0', max: '100', style: { width: '56px' }, value: ds.tauxDefaut[1] });
-    return [h('p', { class: 'sub' }, 'Écoles primaires ayant des élèves au CM2 ou au CM1. Les candidats prévus au CEP de juin 2027 reprennent le CM2 ; la prévision de l’an prochain applique un taux de passage par sexe au CM1. Tout est modifiable (cases jaunes = valeurs modifiées).'),
-      h('div', { class: 'cards' }, h('div', { class: 'stat' }, h('b', T.cg + T.cf), h('span', 'candidats prévus au CEP (' + T.cg + ' G / ' + T.cf + ' F)')), h('div', { class: 'stat' }, h('b', T.n), h('span', 'écoles ayant des candidats')), h('div', { class: 'stat' }, h('b', T.pg + T.pf), h('span', 'CM2 prévus en 2027-2028 (' + T.pg + ' G / ' + T.pf + ' F)'))),
-      h('p', {}, 'Taux de passage CM1 → CM2 par défaut : garçons ', defG, ' % filles ', defF, ' % ', btn('Appliquer à toutes les écoles', async () => { ds.tauxDefaut = [Math.min(100, +defG.value || 0), Math.min(100, +defF.value || 0)]; for (const k of Object.keys(ds.cep)) { delete ds.cep[k].tg; delete ds.cep[k].tf; } await sauver(); draw(); }, 'primary')),
-      barre('cep'), h('div', { class: 'tbl-wrap', style: { overflowX: 'auto' } }, h('table', { class: 'eff', style: { fontSize: '11px' } },
-        h('thead', h('tr', ...['N°', 'École', 'Secteur', 'Zone', 'CM2 (G / F)', 'Candidats G', 'Candidats F', 'Total', 'CM1 (G / F)', 'Taux G %', 'Taux F %', 'CM2 2027-28 G', 'CM2 2027-28 F', 'Total', ''].map(t => h('th', t)))),
-        h('tbody', rows.length ? rows : h('tr', h('td', { colspan: 15 }, 'Aucune école avec des effectifs de CM1 ou de CM2 : importez le point des apprenants.')),
-          rows.length ? h('tr', { style: { fontWeight: 'bold', background: '#d9eadf' } }, h('td', ''), h('td', { style: { textAlign: 'left' } }, 'TOTAL'), h('td', ''), h('td', ''), h('td', T.m2g + ' / ' + T.m2f), h('td', T.cg), h('td', T.cf), h('td', T.cg + T.cf), h('td', T.m1g + ' / ' + T.m1f), h('td', S.fmtP(S.pct(T.pg, T.m1g))), h('td', S.fmtP(S.pct(T.pf, T.m1f))), h('td', T.pg), h('td', T.pf), h('td', T.pg + T.pf), h('td', '')) : null)))];
+    const tdc = (x) => h('td', {}, x), rz = (l) => (l.e.zone ? ROMAIN[+l.e.zone] || l.e.zone : '—');
+    const efface = (l, ks) => btn('Valeurs du fichier', async () => { for (const k of ks) if (ds.cep[l.e.k]) delete ds.cep[l.e.k][k]; await sauver(); draw(); });
+    const rows = L.map((l, i) => h('tr', { style: (m28 ? l.tg !== S.tauxDe(ds, l.e.sect)[0] || l.tf !== S.tauxDe(ds, l.e.sect)[1] : l.cg !== l.cm2[0] || l.cf !== l.cm2[1]) ? { background: '#fffbe6' } : {} },
+      h('td', i + 1), h('td', { style: { textAlign: 'left' } }, l.e.nom), h('td', l.e.sect === 'pri' ? 'Privé' : 'Public'), h('td', rz(l)),
+      ...(m28 ? [h('td', l.cm1[0] + ' / ' + l.cm1[1]), tdc(champ(l.e, 'tg', l.tg, S.tauxDe(ds, l.e.sect)[0], '50px')), tdc(champ(l.e, 'tf', l.tf, S.tauxDe(ds, l.e.sect)[1], '50px')), h('td', l.pg), h('td', l.pf), h('td', l.pg + l.pf), h('td', efface(l, ['tg', 'tf']))]
+        : [h('td', l.cm2[0] + ' / ' + l.cm2[1]), tdc(champ(l.e, 'cg', l.cg, l.cm2[0])), tdc(champ(l.e, 'cf', l.cf, l.cm2[1])), h('td', l.cg + l.cf), h('td', efface(l, ['cg', 'cf']))])));
+    const sous = (lib, Ls) => { const a = S.totalCep(Ls); return m28 ? lib + ' : ' + (a.pg + a.pf) + ' (' + a.pg + ' G / ' + a.pf + ' F)' : lib + ' : ' + (a.cg + a.cf) + ' (' + a.cg + ' G / ' + a.cf + ' F)'; };
+    const tr = (lib, Ls, bold) => { const a = S.totalCep(Ls); return h('tr', { style: { fontWeight: 'bold', background: bold ? '#d9eadf' : '#eef6f1' } }, h('td', ''), h('td', { style: { textAlign: 'left' } }, lib), h('td', ''), h('td', ''),
+      ...(m28 ? [h('td', a.m1g + ' / ' + a.m1f), h('td', S.fmtP(S.pct(a.pg, a.m1g))), h('td', S.fmtP(S.pct(a.pf, a.m1f))), h('td', a.pg), h('td', a.pf), h('td', a.pg + a.pf), h('td', '')] : [h('td', a.m2g + ' / ' + a.m2f), h('td', a.cg), h('td', a.cf), h('td', a.cg + a.cf), h('td', '')])); };
+    const taux = (sect, lib) => { const td = sect === 'pri' ? (ds.tauxPri || ds.tauxDefaut) : ds.tauxDefaut;
+      const g = h('input', { type: 'number', min: '0', max: '100', style: { width: '56px' }, value: td[0] }), f = h('input', { type: 'number', min: '0', max: '100', style: { width: '56px' }, value: td[1] });
+      return h('p', {}, h('b', lib + ' — taux de passage CM1 → CM2 : '), 'garçons ', g, ' % filles ', f, ' % ', btn('Appliquer aux écoles ' + (sect === 'pri' ? 'privées' : 'publiques'), async () => {
+        const v = [Math.min(100, +g.value || 0), Math.min(100, +f.value || 0)]; if (sect === 'pri') ds.tauxPri = v; else ds.tauxDefaut = v;
+        for (const e of Object.values(ds.ecoles)) if (e.sect === sect && ds.cep[e.k]) { delete ds.cep[e.k].tg; delete ds.cep[e.k].tf; }
+        await sauver(); draw(); }, 'primary')); };
+    const pub = L.filter(l => l.e.sect === 'pub'), pri = L.filter(l => l.e.sect === 'pri');
+    return [h('p', { class: 'sub' }, m28 ? 'Prévision du CEP de juin 2028 : les élèves de CM1 de 2026-2027 seront au CM2 en 2027-2028. Effectif prévu = CM1 × taux de passage par sexe, avec des taux propres au public et au privé, modifiables école par école (cases jaunes = taux modifiés).'
+      : 'Candidats au CEP de juin 2027 : ce sont les élèves du CM2 de 2026-2027. L’effectif du fichier est repris et reste modifiable par sexe (cases jaunes = valeurs modifiées).'),
+      h('div', { class: 'cards' }, stat(m28 ? T.pg + T.pf : T.cg + T.cf, m28 ? 'candidats prévus au CEP 2028 (' + T.pg + ' G / ' + T.pf + ' F)' : 'candidats prévus au CEP 2027 (' + T.cg + ' G / ' + T.cf + ' F)'), stat(T.n, 'écoles concernées'),
+        stat(m28 ? S.totalCep(pub).pg + S.totalCep(pub).pf : S.totalCep(pub).cg + S.totalCep(pub).cf, 'dans le public'), stat(m28 ? S.totalCep(pri).pg + S.totalCep(pri).pf : S.totalCep(pri).cg + S.totalCep(pri).cf, 'dans le privé')),
+      ...(m28 ? [taux('pub', 'Public'), taux('pri', 'Privé')] : []),
+      barre(m28 ? 'cep28' : 'cep'), h('div', { class: 'tbl-wrap', style: { overflowX: 'auto' } }, h('table', { class: 'eff', style: { fontSize: '11px' } },
+        h('thead', h('tr', ...(m28 ? ['N°', 'École', 'Secteur', 'Zone', 'CM1 (G / F)', 'Taux G %', 'Taux F %', 'CEP 2028 G', 'CEP 2028 F', 'Total', ''] : ['N°', 'École', 'Secteur', 'Zone', 'CM2 (G / F)', 'Candidats G', 'Candidats F', 'Total', '']).map(t_ => h('th', t_)))),
+        h('tbody', rows.length ? [...rows, pub.length && pri.length ? tr('Total public', pub) : null, pub.length && pri.length ? tr('Total privé', pri) : null, tr('TOTAL', L, true)] : h('tr', h('td', { colspan: 11 }, 'Aucune école avec des effectifs de CM1 ou de CM2 : importez le point des apprenants.'))))),
+      tables([specCepZones(m28 ? 28 : 27)])];
   }
 
   async function importer(files) {
@@ -379,13 +460,13 @@ async function ecran(ctx) {
 
   async function draw() {
     if (!ds) await charger();
-    const zs = S.zonesDe(ds), tabs = [['synthese', 'Synthèse et écarts types'], ['zones', 'Par zone et CS'], ['ecoles', 'Par école'], ['classes', 'Classes et sections'], ['personnel', 'Personnel'], ['cep', 'CEP 2027 et prévisions'], ['import', 'Import / Export']];
+    const zs = S.zonesDe(ds), tabs = [['synthese', 'Circonscription (public + privé)'], ['public', 'Public'], ['prive', 'Privé'], ['zones', 'Par zone et CS'], ['ecoles', 'Par école'], ['classes', 'Classes et sections'], ['personnel', 'Personnel'], ['cep', 'CEP 2027'], ['cep28', 'Prévision CEP 2028'], ['import', 'Import / Export']];
     const L = liste();
-    const corps = ST.onglet === 'synthese' ? vueSynthese() : ST.onglet === 'zones' ? vueZones() : ST.onglet === 'ecoles' ? vueEcoles()
-      : ST.onglet === 'classes' ? [barre('classes'), tables([specClasses(L)])] : ST.onglet === 'personnel' ? [barre('personnel'), tables(specPersonnel(L))] : ST.onglet === 'cep' ? vueCep() : vueImport();
+    const corps = ST.onglet === 'synthese' ? vueSynthese() : ST.onglet === 'public' || ST.onglet === 'prive' ? vueSecteur() : ST.onglet === 'zones' ? vueZones() : ST.onglet === 'ecoles' ? vueEcoles()
+      : ST.onglet === 'classes' ? [barre('classes'), tables([specClasses(L)])] : ST.onglet === 'personnel' ? [barre('personnel'), tables(specPersonnel(L))] : ST.onglet === 'cep' ? vueCep(27) : ST.onglet === 'cep28' ? vueCep(28) : vueImport();
     holder.replaceChildren(
-      h('div', { class: 'tbl-tools no-print' }, sel('annee', ANNEES.map(y => [y, 'Année ' + y])), ST.onglet === 'import' || ST.onglet === 'zones' ? null : sel('zone', [['CS', 'Circonscription scolaire'], ...zs.map(z => [z, zlib(z)])]),
-        ST.onglet === 'import' ? null : sel('sect', [['all', 'Public et privé'], ['pub', 'Public'], ['pri', 'Privé']])),
+      h('div', { class: 'tbl-tools no-print' }, sel('annee', ANNEES.map(y => [y, 'Année ' + y])), ST.onglet === 'import' || ST.onglet === 'zones' || ST.onglet === 'synthese' ? null : sel('zone', [['CS', 'Circonscription scolaire'], ...zs.map(z => [z, zlib(z)])]),
+        ['zones', 'ecoles', 'classes', 'personnel', 'cep', 'cep28'].includes(ST.onglet) ? sel('sect', [['all', 'Public et privé'], ['pub', 'Public'], ['pri', 'Privé']]) : null),
       h('div', { class: 'seg', style: { display: 'flex', gap: '6px', flexWrap: 'wrap', margin: '8px 0' } }, tabs.map(([k, l]) => h('button', { class: 'btn sm' + (k === ST.onglet ? ' primary' : ''), onclick: () => { ST.onglet = k; draw(); } }, l))),
       h('div', { class: 'card' }, ...corps));
     ctx.status(S.listeEcoles(ds).length + ' école(s) — ' + libPerim() + ' — ' + ST.annee);

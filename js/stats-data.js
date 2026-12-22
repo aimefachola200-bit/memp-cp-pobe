@@ -186,7 +186,7 @@ export function corrigerZones(ds) {
 }
 
 /* ------------------------------------------------------------------ jeu de données */
-export const vide = () => ({ ecoles: {}, cep: {}, tauxDefaut: [90, 90], hist: [] });
+export const vide = () => ({ ecoles: {}, cep: {}, tauxDefaut: [90, 90], tauxPri: null, hist: [] });
 /** Fusionne les entrées lues dans le jeu de données (les champs lus remplacent les anciens ; le reste est conservé) */
 export function fusionner(ds, M, schools) {
   let nouv = 0, maj_ = 0;
@@ -275,6 +275,8 @@ export const fmtD = (x, d = 1) => (x === null || x === undefined ? '—' : Numbe
 export const fmtP = (x) => (x === null || x === undefined ? '—' : String(x).replace('.', ',') + ' %');
 
 /* ------------------------------------------------------------------ CEP et prévisions */
+/** Taux de passage CM1 → CM2 par défaut d'un secteur (le privé peut avoir ses propres taux) */
+export const tauxDe = (ds, sect) => (sect === 'pri' && ds.tauxPri ? ds.tauxPri : ds.tauxDefaut);
 /** Écoles primaires ayant des élèves au CM2 : CM2 et CM1 par sexe, candidats prévus (modifiables), prévision de l'an prochain */
 export function lignesCep(ds, filtre = () => true) {
   const out = [];
@@ -283,11 +285,11 @@ export function lignesCep(ds, filtre = () => true) {
     const cm2 = (e.ins && e.ins.CM2) || [0, 0], cm1 = (e.ins && e.ins.CM1) || [0, 0];
     if (cm2[0] + cm2[1] + cm1[0] + cm1[1] <= 0) continue;
     const o = ds.cep[e.k] || {}, nn = (x, d) => (x === undefined || x === null || x === '' ? d : Math.max(0, Math.round(+x) || 0));
-    const cg = nn(o.cg, cm2[0]), cf = nn(o.cf, cm2[1]);
-    const tg = o.tg === undefined || o.tg === '' ? ds.tauxDefaut[0] : +o.tg, tf = o.tf === undefined || o.tf === '' ? ds.tauxDefaut[1] : +o.tf;
+    const cg = nn(o.cg, cm2[0]), cf = nn(o.cf, cm2[1]), td = tauxDe(ds, e.sect);
+    const tg = o.tg === undefined || o.tg === '' ? td[0] : +o.tg, tf = o.tf === undefined || o.tf === '' ? td[1] : +o.tf;
     out.push({ e, cm2, cm1, cg, cf, tg, tf, pg: Math.round(cm1[0] * tg / 100), pf: Math.round(cm1[1] * tf / 100), modif: o.cg !== undefined || o.cf !== undefined || o.tg !== undefined || o.tf !== undefined });
   }
-  return out;
+  return out.sort((a, b) => (a.e.sect === b.e.sect ? 0 : a.e.sect === 'pub' ? -1 : 1));
 }
 export const totalCep = (L) => L.reduce((a, l) => ({ n: a.n + (l.cg + l.cf > 0 ? 1 : 0), cg: a.cg + l.cg, cf: a.cf + l.cf, m1g: a.m1g + l.cm1[0], m1f: a.m1f + l.cm1[1], pg: a.pg + l.pg, pf: a.pf + l.pf, m2g: a.m2g + l.cm2[0], m2f: a.m2f + l.cm2[1] }), { n: 0, cg: 0, cf: 0, m1g: 0, m1f: 0, pg: 0, pf: 0, m2g: 0, m2f: 0 });
 

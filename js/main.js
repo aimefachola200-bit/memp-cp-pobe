@@ -45,9 +45,12 @@ document.addEventListener('DOMContentLoaded', () => oeilPartout(document));
 
 const NAV = [
   { g: null, id: 'accueil', ic: '\uE000', t: 'Tableau de bord' },
-  { g: 'Statistiques de la CS', id: 'statscs', ic: '\uE01F', t: 'Apprenants et personnel (synthèse)' },
+  { g: 'Statistiques de la CS', id: 'statscs', ic: '\uE01F', t: 'Bilan de la circonscription' },
+  { id: 'statspublic', ic: '\uE042', t: 'Écoles publiques : statistiques' },
+  { id: 'statsprive', ic: '\uE042', t: 'Écoles privées : statistiques' },
   { id: 'statszones', ic: '\uE042', t: 'Par zone pédagogique et CS' },
-  { id: 'statscep', ic: '\uE020', t: 'Candidats au CEP 2027 et prévisions' },
+  { id: 'statscep', ic: '\uE020', t: 'Candidats au CEP 2027' },
+  { id: 'statscep28', ic: '\uE020', t: 'Prévision du CEP 2028' },
   { id: 'statsimport', ic: '\uE00B', t: 'Import / export des statistiques' },
   { g: 'Espace de travail', id: 'listes', ic: '\uE01F', t: 'Listes de classe (effectifs par cours)' },
   { id: 'espacedosp', ic: '\uE011', t: 'Mon espace de travail DOSP', seul: 'dosp' },
@@ -116,7 +119,7 @@ const NAV = [
   { id: 'parametres', ic: '\uE051', t: 'Paramètres & à propos' },
   { id: 'guide', ic: '\uE07B', t: 'Guide d’utilisation' },
 ];
-const ROUTES = { statscs: 'views-stats', statszones: 'views-stats', statscep: 'views-stats', statsimport: 'views-stats', centrescep: 'views-centres', rup: 'views-rup', listessalles: 'views-rup', calcul: 'views-calcul', calculmental: 'views-calcul-mental', dictees: 'views-dictees', conjugaison: 'views-conjugaison', charges: 'views-charges', listes: 'views-listes', synchronisation: 'views-sync', guide: 'views-guide', zonesup: 'views-zonesup', uascep: 'views-uascep', zonedesh: 'views-zone', reclassame: 'views-ame', pvssport: 'views-pvs', pvspilotage: 'views-pvs', pvscommunication: 'views-pvs', pvssante: 'views-pvs', pvsinspection: 'views-pvs', pvspatrimoine: 'views-pvs', pvsexamens: 'views-pvs', pvsterritoire: 'views-pvs', examenblanc: 'views-examen', pedagogie: 'views-pedagogie', accueil: 'views-core', ecoles: 'views-core', fiches: 'views-core', bilans: 'views-bilan', bilan: 'views-bilan', fiche: 'fiche-ui', effectifs: 'views-effectifs', effectif: 'views-effectifs', tabeff: 'views-tabeff', infra: 'views-infra', ecolesstruct: 'views-ecoles', cep: 'views-cep',
+const ROUTES = { statscs: 'views-stats', statspublic: 'views-stats', statsprive: 'views-stats', statscep28: 'views-stats', statszones: 'views-stats', statscep: 'views-stats', statsimport: 'views-stats', centrescep: 'views-centres', rup: 'views-rup', listessalles: 'views-rup', calcul: 'views-calcul', calculmental: 'views-calcul-mental', dictees: 'views-dictees', conjugaison: 'views-conjugaison', charges: 'views-charges', listes: 'views-listes', synchronisation: 'views-sync', guide: 'views-guide', zonesup: 'views-zonesup', uascep: 'views-uascep', zonedesh: 'views-zone', reclassame: 'views-ame', pvssport: 'views-pvs', pvspilotage: 'views-pvs', pvscommunication: 'views-pvs', pvssante: 'views-pvs', pvsinspection: 'views-pvs', pvspatrimoine: 'views-pvs', pvsexamens: 'views-pvs', pvsterritoire: 'views-pvs', examenblanc: 'views-examen', pedagogie: 'views-pedagogie', accueil: 'views-core', ecoles: 'views-core', fiches: 'views-core', bilans: 'views-bilan', bilan: 'views-bilan', fiche: 'fiche-ui', effectifs: 'views-effectifs', effectif: 'views-effectifs', tabeff: 'views-tabeff', infra: 'views-infra', ecolesstruct: 'views-ecoles', cep: 'views-cep',
   synoptique: 'views-more', activites: 'views-more', planningcp: 'views-planning', themes: 'views-more', planification: 'views-more', reglement: 'views-officiel', emploi: 'views-officiel', planif: 'views-officiel', espace: 'views-officiel', synocp: 'views-officiel', calendrier: 'views-officiel', personnel: 'views-officiel', carriere: 'views-officiel', documents: 'views-more', referentiel: 'views-more',
   saisie: 'views-saisie', recensement: 'views-recensement', recfiche: 'views-recensement', synodosp: 'views-synodosp', whatsapp: 'views-whatsapp', espacedosp: 'views-dosp', envois: 'views-dosp', prevision: 'views-dosp', besoins: 'views-dosp', suivieval: 'views-dosp', capacites: 'views-dosp', plandosp: 'views-dosp', docsdosp: 'views-dosp', identite: 'views-admin', transmission: 'views-admin', verifier: 'views-admin', journal: 'views-admin', utilisateurs: 'views-admin', parametres: 'views-admin' };
 
