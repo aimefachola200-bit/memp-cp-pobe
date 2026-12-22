@@ -186,7 +186,7 @@ export function corrigerZones(ds) {
 }
 
 /* ------------------------------------------------------------------ jeu de données */
-export const vide = () => ({ ecoles: {}, cep: {}, tauxDefaut: [90, 90], tauxPri: null, hist: [] });
+export const vide = () => ({ ecoles: {}, cep: {}, tauxDefaut: [90, 90], tauxPri: null, tz: {}, hist: [] });
 /** Fusionne les entrées lues dans le jeu de données (les champs lus remplacent les anciens ; le reste est conservé) */
 export function fusionner(ds, M, schools) {
   let nouv = 0, maj_ = 0;
@@ -227,14 +227,14 @@ export function enseignants(e) {
 }
 /** Totaux d'un groupe d'écoles */
 export function totaux(list) {
-  const T = { n: list.length, aut: 0, ouv: 0, ouvEst: 0, cls: {}, G: 0, F: 0, PG: 0, PF: 0, h: 0, f: 0, x: 0, ens: 0, cant: 0, def: 0, prov: 0, sm: 0, fe: [0, 0], acdpe: [0, 0], ame: [0, 0], aut2: [0, 0], deficit: 0, nbEff: 0 };
+  const T = { n: list.length, aut: 0, ouv: 0, ouvEst: 0, cla: 0, sec: 0, EPT: 0, EMT: 0, cls: {}, G: 0, F: 0, PG: 0, PF: 0, h: 0, f: 0, x: 0, ens: 0, cant: 0, def: 0, prov: 0, sm: 0, fe: [0, 0], acdpe: [0, 0], ame: [0, 0], aut2: [0, 0], deficit: 0, nbEff: 0 };
   for (const l of [...CLS, ...EMS]) T.cls[l] = [0, 0];
   for (const e of list) {
     const d = e.ins || {};
     for (const l of niveaux(e)) if (d[l]) T.cls[l] = somme2(T.cls[l], d[l]);
-    const [g, f] = effectif(e); T.G += g; T.F += f; if (g + f > 0) T.nbEff++;
+    const [g, f] = effectif(e); T.G += g; T.F += f; if (e.niv === 'EM') T.EMT += g + f; else T.EPT += g + f; if (g + f > 0) T.nbEff++;
     const [pg, pf] = effectif(e, 'pre'); T.PG += pg; T.PF += pf;
-    const c = classesOuvertes(e); T.ouv += c.n; if (c.est) T.ouvEst += c.n; T.aut += (e.cl && e.cl.aut) || 0;
+    const c = classesOuvertes(e); T.ouv += c.n; if (e.niv === 'EM') T.sec += c.n; else T.cla += c.n; if (c.est) T.ouvEst += c.n; T.aut += (e.cl && e.cl.aut) || 0;
     const en = enseignants(e); T.h += en.h; T.f += en.f; T.x += en.x; T.ens += en.t;
     if (e.cl) { T.cant += e.cl.cant || 0; T.def += e.cl.def || 0; T.prov += e.cl.prov || 0; T.sm += e.cl.sm || 0; }
     if (e.per) { T.fe = somme2(T.fe, e.per.FE); T.acdpe = somme2(T.acdpe, e.per.ACDPE); T.ame = somme2(T.ame, e.per.AME); T.aut2 = somme2(T.aut2, e.per.AUT); }
@@ -276,7 +276,13 @@ export const fmtP = (x) => (x === null || x === undefined ? '—' : String(x).re
 
 /* ------------------------------------------------------------------ CEP et prévisions */
 /** Taux de passage CM1 → CM2 par défaut d'un secteur (le privé peut avoir ses propres taux) */
-export const tauxDe = (ds, sect) => (sect === 'pri' && ds.tauxPri ? ds.tauxPri : ds.tauxDefaut);
+export function tauxDe(ds, sect, zone) {
+  const t = ds.tz && ds.tz[zone || '0'];
+  if (t) { if (sect === 'pri' && t.p) return t.p; if (t.d) return t.d; }
+  return sect === 'pri' && ds.tauxPri ? ds.tauxPri : ds.tauxDefaut;
+}
+/** Texte « 697 classes + 62 sections » : les sections de la maternelle ne se confondent pas avec les classes du primaire */
+export const clSec = (T) => [T.cla ? T.cla + ' classe' + (T.cla > 1 ? 's' : '') : '', T.sec ? T.sec + ' section' + (T.sec > 1 ? 's' : '') : ''].filter(Boolean).join(' + ') || '0';
 /** Écoles primaires ayant des élèves au CM2 : CM2 et CM1 par sexe, candidats prévus (modifiables), prévision de l'an prochain */
 export function lignesCep(ds, filtre = () => true) {
   const out = [];
@@ -285,7 +291,7 @@ export function lignesCep(ds, filtre = () => true) {
     const cm2 = (e.ins && e.ins.CM2) || [0, 0], cm1 = (e.ins && e.ins.CM1) || [0, 0];
     if (cm2[0] + cm2[1] + cm1[0] + cm1[1] <= 0) continue;
     const o = ds.cep[e.k] || {}, nn = (x, d) => (x === undefined || x === null || x === '' ? d : Math.max(0, Math.round(+x) || 0));
-    const cg = nn(o.cg, cm2[0]), cf = nn(o.cf, cm2[1]), td = tauxDe(ds, e.sect);
+    const cg = nn(o.cg, cm2[0]), cf = nn(o.cf, cm2[1]), td = tauxDe(ds, e.sect, e.zone);
     const tg = o.tg === undefined || o.tg === '' ? td[0] : +o.tg, tf = o.tf === undefined || o.tf === '' ? td[1] : +o.tf;
     out.push({ e, cm2, cm1, cg, cf, tg, tf, pg: Math.round(cm1[0] * tg / 100), pf: Math.round(cm1[1] * tf / 100), modif: o.cg !== undefined || o.cf !== undefined || o.tg !== undefined || o.tf !== undefined });
   }
