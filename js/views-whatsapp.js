@@ -43,17 +43,24 @@ async function groupe(ctx) {
 
   const schools = await scoped('schools', u), perso = await scoped('personnel', u);
   const mode = modeGroupeDefaut(u), zonesRef = (await db.all('ref')).filter(r => r.type === 'zone');
-  const dirs = () => schools.map(s => {
-    const agent = perso.find(p => p.schoolId === s.id && /direct/i.test(p.fonction || '') && p.telephone);
+  let inclureAdj = true;
+  const dirsBase = () => schools.map(s => {
+    const agent = perso.find(p => p.schoolId === s.id && /direct/i.test(p.fonction || '') && !/adjoint/i.test(p.fonction || '') && p.telephone);
     const brut = s.contact || (agent && agent.telephone) || '';
     const num = normaliser(brut), c = g.contacts[s.id] || {};
-    return { s, nom: s.directeur || (agent && [agent.nom, agent.prenoms].filter(Boolean).join(' ')) || '', brut, num, wa: c.wa !== false, envoye: c.envoye || '', grp: cleGroupe(s, mode) };
-  }).sort((a, b) => ordreGroupe(a.grp, b.grp) || String(a.s.nom).localeCompare(String(b.s.nom), 'fr'));
+    return { s, nom: s.directeur || (agent && [agent.nom, agent.prenoms].filter(Boolean).join(' ')) || '', brut, num, wa: c.wa !== false, envoye: c.envoye || '', grp: cleGroupe(s, mode), cle: s.id, role: 'Directeur' };
+  });
+  const adjoints = () => perso.filter(p => /adjoint/i.test(p.fonction || '')).map(p => {
+    const s = schools.find(z => z.id === p.schoolId); if (!s) return null;
+    const brut = p.telephone || '', num = normaliser(brut), c = g.contacts['A' + p.id] || {};
+    return { s, nom: [p.nom, p.prenoms].filter(Boolean).join(' '), brut, num, wa: c.wa !== false, envoye: c.envoye || '', grp: cleGroupe(s, mode), cle: 'A' + p.id, role: 'Adjoint', pers: p };
+  }).filter(Boolean);
+  const dirs = () => dirsBase().concat(inclureAdj ? adjoints() : []).sort((a, b) => ordreGroupe(a.grp, b.grp) || String(a.s.nom).localeCompare(String(b.s.nom), 'fr') || (a.role === 'Adjoint') - (b.role === 'Adjoint'));
   let filtre = '', nonInvites = false;
   const visibles = () => dirs().filter(x => (!filtre || x.grp === filtre) && (!nonInvites || !x.envoye));
   const retenus = () => dirs().filter(x => x.num && x.wa);
 
-  ctx.title('Groupe WhatsApp des directeurs', emetteur + ' — ' + schools.length + ' école(s)');
+  ctx.title('Groupe WhatsApp des directeurs et adjoints', emetteur + ' — ' + schools.length + ' école(s)');
 
   const stats = h('div', { class: 'cards' }), corps = h('tbody'), apercu = h('div', { class: 'pre', style: { whiteSpace: 'pre-wrap', background: '#e7f8ee', color: '#17201b', borderRadius: '10px', padding: '10px 12px' } });
   const majStats = () => { const d = dirs(), v = d.filter(x => x.num), r = v.filter(x => x.wa); stats.replaceChildren(...[[d.length, 'écoles'], [v.length, 'numéros valides'], [r.length, 'avec WhatsApp'], [r.filter(x => x.envoye).length, 'invités']].map(([n, l]) => h('div', { class: 'stat' }, h('b', String(n)), h('span', l)))); };
@@ -61,10 +68,14 @@ async function groupe(ctx) {
   const message = (x) => String(g.message || '').replace(/\{directeur\}/g, x.nom || 'Monsieur/Madame le Directeur').replace(/\{ecole\}/g, x.s.nom || '')
     .replace(/\{groupe\}/g, g.nom || '').replace(/\{lien\}/g, g.lien || '').replace(/\{emetteur\}/g, emetteur);
   const ouvrir = (url) => window.open(url, '_blank', 'noopener');
+  const QUI = { ADMIN: 'l’administrateur', CP: 'le conseiller pédagogique', CCS: 'le chef de circonscription', DOSP: 'le chef de la DOSP', DDEMP: 'le directeur départemental' };
+  const moi = () => { const n = [u.prenoms, u.nom].filter(Boolean).join(' '); return (n ? n + ' (' : '') + (QUI[u.role] || 'l’utilisateur') + ', ' + emetteur + (n ? ')' : ''); };
+  /** Lien de conversation créé automatiquement depuis le numéro, signé par la personne connectée (administrateur, CP, utilisateur). */
+  const lienDirect = (x) => 'https://wa.me/' + x.num + '?text=' + encodeURIComponent('Bonjour ' + (x.nom || (x.role === 'Adjoint' ? 'Madame, Monsieur' : 'Monsieur/Madame le Directeur')) + ' (' + (x.s.nom || '') + '), ici ' + moi() + '.');
   const inviter = async (x) => {
     if (!g.lien && !confirm('Aucun lien d’invitation n’est enregistré. Envoyer quand même ?')) return;
     ouvrir('https://wa.me/' + x.num + '?text=' + encodeURIComponent(message(x)));
-    g.contacts[x.s.id] = { ...(g.contacts[x.s.id] || {}), envoye: new Date().toISOString() }; await sauver(); dessiner();
+    g.contacts[x.cle] = { ...(g.contacts[x.cle] || {}), envoye: new Date().toISOString() }; await sauver(); dessiner();
   };
 
   const texteModele = (x) => {
@@ -80,15 +91,15 @@ async function groupe(ctx) {
     majStats();
     corps.replaceChildren(...visibles().map(x => h('tr', { style: x.num ? null : { opacity: .65 } },
       h('td', { style: { textAlign: 'center' } }, h('input', { type: 'checkbox', checked: x.wa, disabled: !x.num, title: 'Ce directeur a un compte WhatsApp',
-        onchange: async (e) => { g.contacts[x.s.id] = { ...(g.contacts[x.s.id] || {}), wa: e.target.checked }; await sauver(); majStats(); } })),
+        onchange: async (e) => { g.contacts[x.cle] = { ...(g.contacts[x.cle] || {}), wa: e.target.checked }; await sauver(); majStats(); } })),
       h('td', h('b', x.s.nom), h('br'), h('small', { class: 'notes' }, libGroupe(x.grp, zonesRef, mode))),
-      h('td', x.nom || '—'),
+      h('td', x.nom || '—', x.role === 'Adjoint' ? h('div', h('small', { class: 'notes' }, 'Directeur adjoint')) : null),
       h('td', h('input', { class: 'input', style: { minWidth: '150px' }, value: x.num ? lisible(x.num) : x.brut, placeholder: '01 XX XX XX XX',
-        onchange: async (e) => { const n = normaliser(e.target.value); x.s.contact = n ? lisible(n).replace('+229 ', '') : e.target.value.trim(); await db.put('schools', x.s);
+        onchange: async (e) => { const n = normaliser(e.target.value); const v = n ? lisible(n).replace('+229 ', '') : e.target.value.trim(); if (x.pers) { x.pers.telephone = v; await db.put('personnel', x.pers); } else { x.s.contact = v; await db.put('schools', x.s); }
           if (e.target.value && !n) toast('Numéro non reconnu : 10 chiffres commençant par 01.', 'warn'); dessiner(); } }),
         x.brut && !x.num ? h('div', h('span', { class: 'badge corriger' }, 'numéro invalide')) : null),
       h('td', x.envoye ? h('span', { class: 'badge Validée' }, 'envoyée le ' + new Date(x.envoye).toLocaleDateString('fr-FR')) : '—'),
-      h('td', x.num && x.wa ? h('button', { class: 'btn sm primary', onclick: () => inviter(x) }, '\uE035 Inviter') : null))));
+      h('td', x.num && x.wa ? h('button', { class: 'btn sm', title: 'Ouvrir la conversation WhatsApp (lien automatique)', onclick: () => ouvrir(lienDirect(x)) }, 'Écrire') : null, ' ', x.num && x.wa ? h('button', { class: 'btn sm primary', onclick: () => inviter(x) }, '\uE035 Inviter') : null))));
     if (!corps.children.length) corps.append(h('tr', h('td', { colspan: 6, style: { textAlign: 'center' } }, 'Aucune école dans votre périmètre.')));
   }
 
@@ -125,22 +136,23 @@ async function groupe(ctx) {
         h('button', { class: 'btn primary', onclick: () => ouvrir('https://wa.me/?text=' + encodeURIComponent(texteModele(null))) }, '\uE01C Envoyer au groupe'),
         h('button', { class: 'btn', onclick: async () => {
           const cle = JSON.stringify(m); if (!g.serie || g.serie.cle !== cle) g.serie = { cle, faits: {} };
-          const x = visibles().find(y => y.num && y.wa && !g.serie.faits[y.s.id]);
+          const x = visibles().find(y => y.num && y.wa && !g.serie.faits[y.cle]);
           if (!x) { toast('Message envoyé à tous les directeurs retenus.'); return; }
-          ouvrir('https://wa.me/' + x.num + '?text=' + encodeURIComponent(texteModele(x))); g.serie.faits[x.s.id] = new Date().toISOString(); await sauver();
-          toast('Ouvert pour ' + x.s.nom + ' — reste ' + visibles().filter(y => y.num && y.wa && !g.serie.faits[y.s.id]).length + ' directeur(s).');
+          ouvrir('https://wa.me/' + x.num + '?text=' + encodeURIComponent(texteModele(x))); g.serie.faits[x.cle] = new Date().toISOString(); await sauver();
+          toast('Ouvert pour ' + x.s.nom + ' — reste ' + visibles().filter(y => y.num && y.wa && !g.serie.faits[y.cle]).length + ' directeur(s).');
         } }, '\uE01D À chaque directeur — au suivant')),
       h('p', { class: 'notes' }, '« Envoyer au groupe » ouvre WhatsApp avec le message : choisissez le groupe. « À chaque directeur » ouvre une conversation personnalisée, l’un après l’autre.')),
     h('div', { class: 'tbl-tools', style: { display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center', margin: '8px 0' } }, selGrp,
-      h('label', { class: 'chk' }, h('input', { type: 'checkbox', onchange: (e) => { nonInvites = e.target.checked; dessiner(); } }), ' seulement les non invités')),
+      h('label', { class: 'chk' }, h('input', { type: 'checkbox', onchange: (e) => { nonInvites = e.target.checked; dessiner(); } }), ' seulement les non invités'),
+      h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: true, onchange: (e) => { inclureAdj = e.target.checked; dessiner(); } }), ' avec les directeurs adjoints')),
     h('div', { class: 'tbl-wrap' }, h('table', h('thead', h('tr', ['WhatsApp', 'École', 'Directeur', 'Numéro', 'Invitation', ''].map(t => h('th', t)))), corps)));
 
   ctx.actions([
     { label: '\uE012 Contacts pour WhatsApp (.vcf)', kind: 'primary', onClick: () => {
       const l = retenus(); if (!l.length) return toast('Aucun numéro valide : renseignez les numéros des directeurs.', 'warn');
       const e = (s) => String(s || '').replace(/([,;\\])/g, '\\$1');
-      download(l.map(x => ['BEGIN:VCARD', 'VERSION:3.0', 'FN:' + e(prefixe + ' ' + x.s.nom + (x.nom ? ' — ' + x.nom : '')), 'N:' + e(x.s.nom) + ';' + e(prefixe) + ';;;',
-        'ORG:' + e(emetteur), 'TITLE:' + e('Directeur — ' + x.s.nom), 'TEL;TYPE=CELL:+' + x.num, 'END:VCARD'].join('\r\n')).join('\r\n') + '\r\n', 'directeurs-whatsapp.vcf', 'text/vcard');
+      download(l.map(x => ['BEGIN:VCARD', 'VERSION:3.0', 'FN:' + e(prefixe + (x.role === 'Adjoint' ? ' Adj' : '') + ' ' + x.s.nom + (x.nom ? ' — ' + x.nom : '')), 'N:' + e(x.s.nom) + ';' + e(prefixe) + ';;;',
+        'ORG:' + e(emetteur), 'TITLE:' + e((x.role === 'Adjoint' ? 'Directeur adjoint' : 'Directeur') + ' — ' + x.s.nom), 'TEL;TYPE=CELL:+' + x.num, 'END:VCARD'].join('\r\n')).join('\r\n') + '\r\n', 'directeurs-whatsapp.vcf', 'text/vcard');
       toast(l.length + ' contact(s) prêts à importer dans le téléphone.');
     } },
     { label: '\uE039 Inviter le suivant', onClick: () => { const x = visibles().find(y => y.num && y.wa && !y.envoye); if (!x) return toast('Tous les directeurs retenus ont reçu l’invitation.'); inviter(x); } },
