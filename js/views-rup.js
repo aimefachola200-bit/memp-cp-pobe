@@ -13,6 +13,7 @@ import { signaturePad, dataUrlToBytes } from './sign.js';
 import { listToXlsx } from './export.js';
 import { newPdf } from './pdf.js';
 import { htmlVersXlsx } from './xlsx.js';
+import * as SYN_E1 from './synthese-cs.js';
 
 export async function render(id, ctx) { return ({ rup, listessalles })[id](ctx); }
 
@@ -71,7 +72,7 @@ async function rup(ctx) {
   ctx.el.append(card('', h('label', { class: 'field' }, h('span', 'Unité pédagogique'), choix), h('p', { class: 'notes' }, 'Année scolaire ' + ETAT.an)), barre, zone);
 
   async function dessiner() {
-    if (ETAT.up === '*') { barre.replaceChildren(); zone.replaceChildren(await vueEnsemble(u, ups, agents, schools), await vueCompilation(u, ups)); return; }
+    if (ETAT.up === '*') { barre.replaceChildren(); zone.replaceChildren(await vueEnsemble(u, ups, agents, schools), vueSynthE1(null), await vueCompilation(u, ups)); return; }
     const M = membresUP(agents, ETAT.up), S = await seancesDe(u, ETAT.up, ETAT.an), st = statistiques(M, S);
     barre.replaceChildren(h('div', { class: 'tabs no-print' }, [['membres', 'Membres de l’UP'], ['seances', 'Animation pédagogique'], ['participation', 'Participation'], ['syntheses', 'Synthèses des évaluations'], ['epreuves', 'Épreuves de l’UP'], ['bilan', 'Bilan et perspectives']]
       .map(([k, l]) => h('button', { class: 'tab' + (k === ETAT.onglet ? ' on' : ''), onclick: () => { ETAT.onglet = k; dessiner(); } }, l))));
@@ -88,7 +89,7 @@ async function rup(ctx) {
           ['Supprimer', async () => { if (await confirmBox('Supprimer cette séance ?', 'Supprimer', true)) { await db.del('dosp', s.id); dessiner(); } }]] }))) : h('p', {}, 'Aucune séance pour cette année.')));
     else if (ETAT.onglet === 'epreuves') await vueEpreuves(u, zone, dessiner);
     else if (ETAT.onglet === 'bilan') await vueBilan(u, zone, dessiner);
-    else if (ETAT.onglet === 'syntheses') await vueSyntheses(u, zone, schools, dessiner);
+    else if (ETAT.onglet === 'syntheses') { zone.append(vueSynthE1(SYN_E1.upDe(ETAT.up))); await vueSyntheses(u, zone, schools, dessiner); }
     else zone.append(card('Participation',
       h('p', {}, `Activités prévues : ${st.prev} — exécutées : ${st.exec} — taux d’exécution : ${fpct(st.tauxExec)} — participation moyenne : ${fpct(st.tauxPart)}`),
       h('button', { class: 'btn', onclick: async () => download(await bilanPdf(u, ETAT.up, ETAT.an, st, M.length), clean('Bilan_UP_' + ETAT.up) + '.pdf') }, '\uE008 Bilan (PDF)'),
@@ -166,6 +167,28 @@ async function vueEnsemble(u, ups, agents, schools) {
       columns: [{ k: 'up', l: 'UP', w: 160 }, { k: 'ecoles', l: 'Écoles', num: true }, { k: 'membres', l: 'Membres', num: true }, { k: 'prev', l: 'Activités prévues', num: true }, { k: 'exec', l: 'Exécutées', num: true }, { k: 'tauxExec', l: 'Taux d’exécution (%)', num: true }, { k: 'tauxPart', l: 'Participation moyenne (%)', num: true }, { k: 'remis', l: 'Écoles ayant remis leurs chiffres', num: true }], rows: lignes }), clean('Unites_pedagogiques_' + ETAT.an) + '.xlsx') }, '\uE009 Excel')),
     tableauAct(['UP', 'Écoles', 'Membres', 'Prévues', 'Exécutées', 'Exécution', 'Participation', 'Chiffres remis'], lignes.map(l => ({
       cells: [l.up, l.ecoles, l.membres, l.prev, l.exec, fpct(l.tauxExec), fpct(l.tauxPart), l.remis + ' / ' + l.ecoles], actions: [['Ouvrir', () => { ETAT.up = l.up; ETAT.onglet = 'membres'; ouvrir(); }]] }))));
+}
+/** Synthèses de l'évaluation d'étape n° 1 (2026-2027) remises par les RUP : circonscription (up = null) ou une UP ; PDF, Word, Excel. */
+function vueSynthE1(up) {
+  const cir = up === null, nom = cir ? '' : up, T = 'Synthèse de l’évaluation d’étape n° 1 (2026-2027) — ' + (cir ? 'circonscription scolaire de Pobè' : 'UP « ' + nom + ' »');
+  if (!cir && !nom) return card(T, h('p', { class: 'notes' }, 'Aucune feuille de synthèse transmise pour cette UP.'));
+  const sortir = async (mode) => {
+    const titre = 'SYNTHÈSE PAR COURS — ' + (cir ? 'CIRCONSCRIPTION DE POBÈ' : nom) + ' — ÉTAPE 1 2026-2027', html = SYN_E1.documentHtml(nom), fic = clean('Synthese_etape1_' + (cir ? 'CS_Pobe' : nom));
+    try {
+      if (mode === 'xlsx') { const b_ = await htmlVersXlsx('<html><head><meta charset="utf-8"></head><body>' + html + '</body></html>', 'Synthèse étape 1'); const a_ = document.createElement('a'); a_.href = URL.createObjectURL(b_); a_.download = fic + '.xlsx'; document.body.appendChild(a_); a_.click(); setTimeout(() => { URL.revokeObjectURL(a_.href); a_.remove(); }, 1500); }
+      else if (window.DocExport) await window.DocExport.telecharger(mode, titre, html, fic);
+      else window.print();
+    } catch (e) { toast('Export impossible : ' + (e && e.message || e), 'err'); }
+  };
+  const b = (l, m) => h('button', { class: 'btn', onclick: () => sortir(m) }, l);
+  const det = (t, html) => h('details', { style: { marginTop: '8px' } }, h('summary', {}, t), h('div', { html }));
+  const cs = SYN_E1.COURS.filter(c => SYN_E1.cumul(f => f.cours === c && (!nom || f.up === nom)).lignes.length);
+  return card(T, h('p', { class: 'notes' }, 'Chiffres des feuilles « Canevas synthèse par cours » remises par les RUP. Les erreurs de calcul des RUP sont corrigées ; chaque correction est listée avec la valeur écrite et la valeur retenue.'),
+    h('div', { class: 'actionbar' }, b('PDF', 'pdf'), b('Word', 'docx'), b('Excel', 'xlsx')),
+    h('div', { html: SYN_E1.canevasHtml('Tous les cours', SYN_E1.cumul(f => !nom || f.up === nom)) }),
+    cir ? h('div', { html: SYN_E1.matriceHtml() }) : null,
+    ...cs.map(c => det('Cours : ' + c, SYN_E1.canevasHtml('Cours : ' + c, SYN_E1.cumul(f => f.cours === c && (!nom || f.up === nom))))),
+    det('Corrections apportées aux feuilles des RUP', SYN_E1.correctionsHtml(nom)));
 }
 let ouvrir = () => {};
 
