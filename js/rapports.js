@@ -321,7 +321,7 @@ export async function calculerAuto(D, doc, school, annee, user) {
   agents.forEach((p, k) => {
     const i = k + 1, P = (c, v) => pose(`pers.${i}.${c}`, v, 'personnel enseignant');
     P('mat', p.matricule); P('nip', p.nip || p.npi); P('nom', `${p.nom || ''} ${p.prenoms || ''}`.trim()); P('sexe', /^f/i.test(p.sexe || '') ? 'F' : /^m/i.test(p.sexe || '') ? 'M' : '');
-    const dn = lireDate(p.date_naissance); P('naiss', dn ? dn.getFullYear() : '');
+    const dn = lireDate(p.date_naissance); P('naiss', dn ? dn.getFullYear() : (p.annee_naissance || ''));
     P('dacad', p.diplome_academique); P('dprof', p.cap === 'oui' ? 'CAP' : p.ceap === 'oui' ? 'CEAP' : (p.diplome_pro || '')); P('grade', p.grade);
     P('statut', p.statut === 'Privé' ? 'PRIVE' : p.statut === 'ACDPCTD' ? 'Autre' : p.statut); P('fonction', /^direct/i.test(p.fonction || '') ? (/trice/i.test(p.fonction) || p.sexe === 'F' ? 'Directrice' : 'Directeur') : 'Adjoint');
     P('indice', p.indice_reel); P('afp', annees(p.date_prise_service, ref)); P('adep', annees(p.date_service_dep, ref)); P('aecole', annees(p.date_service_ecole, ref));

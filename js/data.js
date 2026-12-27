@@ -4,6 +4,7 @@ import { db } from './db.js';
 import { h, uid, nowISO, hashPassword, norm } from './util.js';
 import { DEPARTEMENTS } from './refdata.js';
 import { VARIANT } from './config.js';
+import { majPersonnelRentree } from './personnel-rentree.js';
 
 export const ROLES = { ADMIN: 'Administrateur', CP: 'Conseiller Pédagogique', CCS: 'Chef de Circonscription Scolaire', DDEMP: 'Direction départementale (DDEMP)', DOSP: "Chef de la Division de l'Organisation Scolaire et de la Prévision (DOSP)" };
 const sansAccentMaj = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase();
@@ -48,7 +49,7 @@ export async function synchroZonesPersonnel() {
 }
 
 export async function seedIfEmpty() {
-  try { await seedIfEmpty0(); } finally { try { await synchroZonesPersonnel(); } catch (e) { console.warn('Zones du personnel', e); } }
+  try { await seedIfEmpty0(); } finally { try { await synchroZonesPersonnel(); } catch (e) { console.warn('Zones du personnel', e); } try { await majPersonnelRentree(); } catch (e) { console.warn('Personnel des rapports de rentree', e); } }
 }
 async function seedIfEmpty0() {
   if (VARIANT.seed) {
