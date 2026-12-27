@@ -22,23 +22,35 @@ export function memePersonne(rec, full) {
 const memeMatricule = (rec, mat, full) => !!rec.mat && !!mat && String(rec.mat).trim() === String(mat).trim() && sim(T(rec.nom + ' ' + (rec.pre || '')).join(''), T(full).join('')) >= 0.6;
 const vide = (v) => v === undefined || v === null || v === '';
 export const CLASSES = (r) => (r.cl || []).join(', ');
-/** A = adaptateur de l'application : ecoles(), cleDe(ecole), ecoleId(p), plein(p), mat(p), sexe(p), completer(p, rec, ecole), creer(rec, ecole) */
+/** A = adaptateur de l'application : ecoles(), ajouterEcole(nv, x), cleDe(ecole), ecoleId(p), plein(p), mat(p), completer(p, rec, ecole), creer(rec, ecole), deplacer(p, ecole), retirer(liste, ids)
+    Règles : les écoles absentes de l'application sont créées ; un agent muté (même matricule, autre école) est déplacé vers son école de la fiche ;
+    dans une école qui a remis sa fiche, l'agent qui ne figure pas sur la fiche est retiré (copie conservée dans le rapport) ; rien n'est retiré dans une école sans fiche. */
 export function fusionner(liste, D, A) {
-  const st = { ecolesTrouvees: 0, ajoutes: 0, completes: 0, sexes: 0, sansEcole: 0, ignores: 0, conflitsSexe: [], absents: [] };
+  const st = { ecolesTrouvees: 0, ecolesCreees: [], ajoutes: 0, completes: 0, sexes: 0, deplaces: [], retires: [], sansEcole: 0, ignores: 0, conflitsSexe: [], absents: [] };
   const idx = new Map(); for (const e of A.ecoles()) idx.set(A.cleDe(e), e);
-  const ecs = D.ecoles.map(x => { for (const n of [x.n].concat(x.al || [])) { const e = n && idx.get(cleEcole(n, x.o === 'M')); if (e) return e; } return null; });
+  const trouver = (x) => { for (const n of [x.n].concat(x.al || [])) { const e = n && idx.get(cleEcole(n, x.o === 'M')); if (e) return e; } return null; };
+  let ecs = D.ecoles.map(trouver);
   st.ecolesTrouvees = new Set(ecs.filter(Boolean).map(e => e.id)).size;
   if (st.ecolesTrouvees < 20) { st.ignore = true; return st; }
+  D.ecoles.forEach((x, i) => { if (!ecs[i] && x.nv) { const e = A.ajouterEcole(x.nv, x); idx.set(A.cleDe(e), e); ecs[i] = e; st.ecolesCreees.push(e.nom); } });
+  const garde = new Set(), avecFiche = new Set();
   for (const rec of D.pers) {
+    const ecole = ecs[rec.e];
+    if (!ecole) { if (!rec.inc) { st.sansEcole++; st.absents.push(D.ecoles[rec.e].f); } continue; }
+    avecFiche.add(ecole.id);
+    if (rec.ret) { st.ignores++; continue; }
     if (rec.inc) { st.ignores++; continue; }
-    const ecole = ecs[rec.e]; if (!ecole) { st.sansEcole++; st.absents.push(D.ecoles[rec.e].f); continue; }
-    const ici = liste.filter(p => A.ecoleId(p) === ecole.id);
+    const ici = liste.filter(p => A.ecoleId(p) === ecole.id && !garde.has(p));
     const plein = (p) => A.plein(p);
     let p = ici.find(x => memeMatricule(rec, A.mat(x), plein(x))) || ici.find(x => memePersonne(rec, plein(x)));
-    if (!p && rec.mat) { const ail = liste.find(x => memeMatricule(rec, A.mat(x), plein(x))); if (ail) p = ail; }
-    if (p) { const r = A.completer(p, rec, ecole); if (r.change) st.completes++; if (r.sexe) st.sexes++; if (r.conflit) st.conflitsSexe.push(r.conflit); }
-    else { liste.push(A.creer(rec, ecole)); st.ajoutes++; }
+    if (!p && rec.mat) { const ail = liste.find(x => !garde.has(x) && memeMatricule(rec, A.mat(x), plein(x))); if (ail) { st.deplaces.push(`${A.plein(ail).trim()} : ${ail.ecole || ''} -> ${ecole.nom}`); A.deplacer(ail, ecole); p = ail; } }
+    if (p) { garde.add(p); const r = A.completer(p, rec, ecole); if (r.change) st.completes++; if (r.sexe) st.sexes++; if (r.conflit) st.conflitsSexe.push(r.conflit); }
+    else { const n = A.creer(rec, ecole); liste.push(n); garde.add(n); st.ajoutes++; }
   }
+  const sansLigne = new Set(); for (const id of avecFiche) { if (!D.pers.some(r => ecs[r.e] && ecs[r.e].id === id && !r.inc && !r.ret)) sansLigne.add(id); }
+  const sort = liste.filter(p => avecFiche.has(A.ecoleId(p)) && !sansLigne.has(A.ecoleId(p)) && !garde.has(p));
+  for (const p of sort) st.retires.push(JSON.parse(JSON.stringify(p)));
+  if (sort.length) { const set = new Set(sort); for (let i = liste.length - 1; i >= 0; i--) if (set.has(liste[i])) liste.splice(i, 1); }
   return st;
 }
 export const rempli = (o, k, v) => { if (!vide(v) && vide(o[k])) { o[k] = v; return true; } return false; };
