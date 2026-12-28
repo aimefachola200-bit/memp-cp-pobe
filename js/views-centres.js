@@ -29,14 +29,14 @@ const ST = { onglet: 'cs', cm2seul: true, annee: '', cs: '' };
 
 /* ------------------------------------------------------------------ tableaux (même spécification pour écran, PDF, Word, Excel) */
 const GFT = ['G', 'F', 'T'];
-const CLES = ['off_g', 'off_f', 'off_hg', 'off_hf', 'lib_g', 'lib_f', 'lib_hg', 'lib_hf', 'ins_g', 'ins_f', 'ins_hg', 'ins_hf',
+const CLES = ['off_g', 'off_f', 'off_hg', 'off_hf', 'va_g', 'va_f', 'lib_g', 'lib_f', 'lib_hg', 'lib_hf', 'ins_g', 'ins_f', 'ins_hg', 'ins_hf',
   'comp_g', 'comp_f', 'comp_hg', 'comp_hf', 'adm_g', 'adm_f', 'adm_hg', 'adm_hf'];
 const somme = (ls) => { const t = {}; CLES.forEach(k => { t[k] = ls.reduce((s, l) => s + (l[k] || 0), 0); }); t.n = ls.length; return t; };
 const trio = (t, k) => [t[k + '_g'], t[k + '_f'], t[k + '_g'] + t[k + '_f']];
 const hand = (t, k) => [t[k + '_hg'], t[k + '_hf'], t[k + '_hg'] + t[k + '_hf']];
 function specInscrits(titre, libCol, lignes) {
-  const row = (nom, t) => [nom].concat(trio(t, 'off'), trio(t, 'lib'), trio(t, 'ins'), hand(t, 'ins'));
-  return { titre, head: [[[libCol, 1, 2], ['Candidats officiels', 3, 1], ['Candidats libres', 3, 1], ['Total inscrits', 3, 1], ['Dont handicapés', 3, 1]], GFT.concat(GFT, GFT, GFT).map(x => [x, 1, 1])],
+  const row = (nom, t) => [nom].concat(trio(t, 'off'), trio(t, 'va'), trio(t, 'lib'), trio(t, 'ins'), hand(t, 'ins'));
+  return { titre, head: [[[libCol, 1, 2], ['Candidats de l’école (CEP + 6e et vie active)', 3, 1], ['Dont vie active', 3, 1], ['Candidats libres (registre DDEMP)', 3, 1], ['Total inscrits', 3, 1], ['Dont handicapés', 3, 1]], GFT.concat(GFT, GFT, GFT, GFT).map(x => [x, 1, 1])],
     rows: lignes.map(l => row(l.nom, l)), total: row('TOTAL', somme(lignes)) };
 }
 function specResultats(titre, lignes) {
@@ -121,7 +121,7 @@ async function centres(ctx) {
     const v = (k, d) => (vide(r[k]) ? d : n0(r[k]));
     const L = { ecole: s, nom: s.nom || '' };
     L.off_g = v('off_g', cm.g); L.off_f = v('off_f', cm.f); L.off_hg = v('off_hg', 0); L.off_hf = v('off_hf', 0);
-    L.lib_g = v('lib_g', 0); L.lib_f = v('lib_f', 0); L.lib_hg = v('lib_hg', 0); L.lib_hf = v('lib_hf', 0);
+    L.va_g = Math.min(v('va_g', 0), L.off_g); L.va_f = Math.min(v('va_f', 0), L.off_f); L.lib_g = v('lib_g', 0); L.lib_f = v('lib_f', 0); L.lib_hg = v('lib_hg', 0); L.lib_hf = v('lib_hf', 0);
     L.ins_g = L.off_g + L.lib_g; L.ins_f = L.off_f + L.lib_f; L.ins_hg = L.off_hg + L.lib_hg; L.ins_hf = L.off_hf + L.lib_hf;
     L.comp_g = v('comp_g', cep.comp[0]); L.comp_f = v('comp_f', cep.comp[1]); L.comp_hg = v('comp_hg', 0); L.comp_hf = v('comp_hf', 0);
     L.adm_g = v('adm_g', cep.adm[0]); L.adm_f = v('adm_f', cep.adm[1]); L.adm_hg = v('adm_hg', 0); L.adm_hf = v('adm_hf', 0);
@@ -171,16 +171,17 @@ async function centres(ctx) {
   function vueCentre(nom) {
     const ls = lignesDe(nom), libres = ecolesCM2().filter(s => { const r = rec(s.id); return !(r && r.centre); });
     const sel = h('select', {}, h('option', { value: '' }, '— école ayant le CM2, sans centre —'), libres.map(s => h('option', { value: s.id }, s.nom)));
-    const thead = h('thead', {}, h('tr', {}, h('th', { rowspan: 2 }, 'École'), ...['Officiels', 'Libres', 'Ont composé', 'Admis'].map(t => h('th', { colspan: 4 }, t + ' (G · F · hand. G · F)')), h('th', { rowspan: 2 }, '')),
-      h('tr', {}, ...Array(4).fill(['G', 'F', 'hG', 'hF']).flat().map(t => h('th', {}, t))));
+    const thead = h('thead', {}, h('tr', {}, h('th', { rowspan: 2 }, 'École'), ...['Candidats de l’école', 'Libres', 'Ont composé', 'Admis'].map(t => h('th', { colspan: 4 }, t + ' (G · F · hand. G · F)')), h('th', { colspan: 2 }, 'Dont vie active'), h('th', { rowspan: 2 }, '')),
+      h('tr', {}, ...Array(4).fill(['G', 'F', 'hG', 'hF']).flat().map(t => h('th', {}, t)), h('th', {}, 'G'), h('th', {}, 'F')));
     const tbody = h('tbody', {}, ls.map(l => h('tr', {}, h('td', { style: { textAlign: 'left' } }, l.nom),
       ...['off', 'lib', 'comp', 'adm'].flatMap(p => ['g', 'f', 'hg', 'hf'].map(x => h('td', {}, champ(l.ecole, p + '_' + x, l[p + '_' + x])))),
+      h('td', {}, champ(l.ecole, 'va_g', l.va_g)), h('td', {}, champ(l.ecole, 'va_f', l.va_f)),
       h('td', {}, btn('Réinit.', async () => { const r = rec(l.ecole.id); if (!r) return; const c = r.centre; Object.keys(r).forEach(k => { if (!/^(id|kind|annee|schoolId|centre|codeCs|codeZone|departement|by|created)$/.test(k)) delete r[k]; }); r.centre = c; await sauver(r); await draw(); }),
         ' ', btn('Retirer', () => affecter(l.ecole, ''))))));
     return [barreExport(nom), tables(specsCentre(nom)),
       h('h4', { style: { margin: '18px 0 4px', color: '#006633' } }, 'Ajouter une école de provenance au centre'),
       h('p', {}, sel, ' ', btn('+ Ajouter', async () => { const s = M.ep.find(x => x.id === sel.value); if (s) await affecter(s, nom); }, 'primary')),
-      h('h4', { style: { margin: '12px 0 4px', color: '#006633' } }, 'Saisie par école de provenance (case vide = valeur calculée)'),
+      h('h4', { style: { margin: '12px 0 4px', color: '#006633' } }, 'Saisie par école de provenance (case vide = valeur calculée). Candidats de l’école = CEP + entrée en 6e et vie active (élèves scolarisés rattrapés par l’âge : garçon 16 ans et plus, fille 17 ans et plus) ; candidats libres = candidats autonomes non scolarisés'),
       h('div', { class: 'tbl-wrap', style: { overflowX: 'auto' } }, h('table', { class: 'eff', style: { fontSize: '11px' } }, thead, tbody)),
       ls.length ? null : h('p', {}, 'Aucune école dans ce centre : ajoutez-en ci-dessus.')];
   }
