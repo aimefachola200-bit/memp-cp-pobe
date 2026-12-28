@@ -4,7 +4,7 @@
 import { db } from './db.js';
 import { uid, nowISO } from './util.js';
 import { fusionner, memePersonne, cleEcole, rempli, CLASSES } from './personnel-rentree-core.js';
-const VERSION = 'rentree-2026-2';
+const VERSION = 'rentree-2026-3';
 const STATUT = (s, ecole) => (ecole.s === 'Privé' ? 'Privé' : s === 'Privé' ? 'Privé' : s || '');
 export async function majPersonnelRentree() {
   { const dej = await db.setting('personnel-rentree'); if (dej && dej.v === VERSION) return null; }
@@ -21,6 +21,7 @@ export async function majPersonnelRentree() {
         rubrique: '', personnelFichier: { FE: 0, ACDPE: 0, AME: 0, Autres: 0, total: 0 }, source: 'rapport-rentree-2026', created: nowISO() };
       schools.push(e); nouvellesEcoles.push(e); return e;
     },
+    fonctionAdjoint: () => 'Adjoint(e)',
     deplacer(p, e) { p.schoolId = e.id; p.ecole = e.nom; p.codeZone = e.codeZone || ''; p.numZone = e.numZone || ''; p.codeCs = e.codeCs || ''; p.arrondissement = e.arrondissement || ''; }, cleDe: (s) => cleEcole(s.nom, s.cycle === 'Maternelle'),
     ecoleId: (p) => p.schoolId, plein: (p) => `${p.nom || ''} ${p.prenoms || ''}`, mat: (p) => p.matricule,
     completer(p, r, e) {
@@ -28,12 +29,12 @@ export async function majPersonnelRentree() {
       if (r.sx && r.fx && p.sexe !== r.sx) { p.sexe = r.sx; ch = sexe = true; } else if (r.sx) { if (!p.sexe) { p.sexe = r.sx; ch = sexe = true; } else if (p.sexe !== r.sx) conflit = `${p.nom} ${p.prenoms || ''} (${e.nom}) : ${p.sexe} (liste) / ${r.sx} (fiche de rentrée)`; }
       const m = [['matricule', r.mat], ['grade', r.gr], ['diplome_academique', r.da], ['diplome_pro', r.dp], ['indice_reel', r.ix], ['cours_tenus', CLASSES(r)], ['qualite', r.q], ['annee_naissance', r.an]];
       for (const [k, v] of m) if (rempli(p, k, v)) ch = true;
-      if (!p.statut && r.st) { p.statut = STATUT(r.st, D.ecoles[r.e]); ch = true; }
+      if (!p.statut && r.st) { p.statut = STATUT(r.st, (D.ecoles[r.e] || {})); ch = true; }
       if (r.q && !p.qualite) { p.qualite = r.q; ch = true; }
       if (ch) { p.maj_rentree = VERSION; }
       return { change: ch, sexe, conflit };
     },
-    creer: (r, e) => ({ id: uid(), nom: r.nom, prenoms: r.pre || '', sexe: r.sx || '', fonction: r.fn === 'D' ? 'Directeur' : 'Adjoint', statut: STATUT(r.st, D.ecoles[r.e]), grade: r.gr || '',
+    creer: (r, e) => ({ id: uid(), nom: r.nom, prenoms: r.pre || '', sexe: r.sx || '', fonction: r.fn === 'D' ? 'Directeur' : 'Adjoint', statut: STATUT(r.st, (D.ecoles[r.e] || {})), grade: r.gr || '',
       matricule: r.mat || '', diplome_academique: r.da || '', diplome_pro: r.dp || '', indice_reel: r.ix || '', cours_tenus: CLASSES(r), qualite: r.q || '', annee_naissance: r.an || '',
       schoolId: e.id, ecole: e.nom, codeZone: e.codeZone || '', numZone: e.numZone || '', codeCs: e.codeCs || '', arrondissement: e.arrondissement || '', source: 'rapport-rentree-2026', maj_rentree: VERSION, created: nowISO() }),
   };
@@ -42,7 +43,7 @@ export async function majPersonnelRentree() {
   if (nouvellesEcoles.length) await db.putMany('schools', nouvellesEcoles);
   await db.putMany('personnel', liste);
   if (st.retires.length) await db.delMany('personnel', st.retires.map(p => p.id));
-  await db.setting('personnel-rentree', { v: VERSION, date: nowISO(), ecolesCreees: st.ecolesCreees, ajoutes: st.ajoutes, completes: st.completes, sexes: st.sexes, deplaces: st.deplaces, retires: st.retires.map(p => ({ id: p.id, nom: p.nom, prenoms: p.prenoms, ecole: p.ecole, fonction: p.fonction, matricule: p.matricule })), conflits: st.conflitsSexe, absents: [...new Set(st.absents)] });
+  await db.setting('personnel-rentree', { v: VERSION, date: nowISO(), ecolesCreees: st.ecolesCreees, ajoutes: st.ajoutes, completes: st.completes, sexes: st.sexes, deplaces: st.deplaces, mouvements: st.mouvements, retires: st.retires.map(p => ({ id: p.id, nom: p.nom, prenoms: p.prenoms, ecole: p.ecole, fonction: p.fonction, matricule: p.matricule })), conflits: st.conflitsSexe, absents: [...new Set(st.absents)] });
   await db.setting('personnel-rentree-retires', st.retires);
   return st;
 }
