@@ -4,7 +4,7 @@
 import { db } from './db.js';
 import { uid, nowISO } from './util.js';
 import { fusionner, memePersonne, cleEcole, rempli, CLASSES } from './personnel-rentree-core.js';
-const VERSION = 'rentree-2026-4';
+const VERSION = 'rentree-2026-5';
 const STATUT = (s, ecole) => (ecole.s === 'Privé' ? 'Privé' : s === 'Privé' ? 'Privé' : s || '');
 export async function majPersonnelRentree() {
   { const dej = await db.setting('personnel-rentree'); if (dej && dej.v === VERSION) return null; }
