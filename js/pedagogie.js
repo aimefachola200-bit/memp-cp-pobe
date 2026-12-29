@@ -192,7 +192,7 @@
     const fiche = /class="ped-fiche[\s"]/.test(corps);
     const html = '<div class="ped-doc' + (fiche ? ' ped-avec-fiche' : '') + '">' + fili + (A.entete && !o.epreuve ? A.entete() : '') + corps
       + (o.epreuve || fiche ? '' : '<p class="mention">' + esc(A.app || '') + ' — module Pédagogie. Contenus de SCOLARIS conçus selon l\'APC, à valider par le conseiller pédagogique.</p>')
-      + (fiche ? '' : '<p class="ped-credit">' + esc(CREDIT_PED) + '</p>') + '</div>';
+      + (fiche ? '' : '') + '</div>';
     const mode = o.mode || (SORTIE && Date.now() - SORTIE.t < 120000 ? SORTIE.mode : null); SORTIE = null;
     if (mode && global.DocExport) return global.DocExport.telecharger(mode, titre, CSS_DOC + html);
     if (A.imprimer) return A.imprimer(titre, CSS_DOC + html, o);
@@ -393,7 +393,7 @@
     const st = '--mat:' + c + (o.taille ? ';font-size:' + o.taille + 'pt' : '');
     // cadre : l'en-tête (bandeau) et le pied (mention de conception) se répètent sur chaque page imprimée
     return '<table class="ped-fiche' + (o.serre ? ' ped-fiche-serre' : '') + '" style="' + st + '"><thead><tr><td>' + bandeau + '</td></tr></thead>'
-      + '<tfoot><tr><td><p class="ped-credit">' + esc(CREDIT_PED) + '</p></td></tr></tfoot><tbody><tr><td>' + corps + '</td></tr></tbody></table>';
+      + '<tbody><tr><td>' + corps + '</td></tr></tbody></table>';
   }
   /** Fiche imprimée (PDF, Word, impression) : une page si elle y tient en 14 pt, sinon deux pages (un recto verso) :
       page 1 en-tête et éléments de planification, page 2 déroulement et évaluation ; le corps passe de 14 pt à 12 pt
@@ -461,7 +461,7 @@
     const bandeau = '<div class="ped-fb" style="background:' + c + '"><span class="ped-fb-ic">' + svgIc(IC_MAT[r.matiere] || 'livre', 26) + '</span>'
       + '<span class="ped-fb-t"><b>' + (mat ? 'Repère pour l’éducateur' : (eleve ? 'Résumé de leçon — version élève' : 'Résumé de leçon')) + ' — ' + esc(nomMat(ix, r.matiere)) + '</b><br><small>' + rep + '</small></span></div>';
     return '<table class="ped-fiche ped-fiche-resume" style="--mat:' + c + '"><thead><tr><td>' + bandeau + '</td></tr></thead>'
-      + '<tfoot><tr><td><p class="ped-credit">' + esc(CREDIT_PED) + '</p></td></tr></tfoot><tbody><tr><td>' + s.replace('<h2>', '<h2 style="color:' + c + '">') + '</td></tr></tbody></table>';
+      + '<tbody><tr><td>' + s.replace('<h2>', '<h2 style="color:' + c + '">') + '</td></tr></tbody></table>';
   }
     /** v3.0 : figure d'une épreuve du primaire (image PNG intégrée, dimensions connues pour la mise en page) */
   const figEp = (u, l, d) => u ? '<figure class="fig-ped" style="margin:4px 0;page-break-inside:avoid"><img src="' + u + '" alt=""' + (Array.isArray(d) ? ' width="' + d[0] + '" height="' + d[1] + '"' : '') + ' style="max-width:62%;height:auto">' + (l ? '<figcaption style="font-size:.8em">' + esc(l) + '</figcaption>' : '') + '</figure>' : '';

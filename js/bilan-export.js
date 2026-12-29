@@ -98,7 +98,7 @@ export async function bilanToXlsx(b) {
   r++; ws.set(r, 0, '7. DIFFICULTÉS MAJEURES', 'section'); for (let c = 1; c < 6; c++) ws.set(r, c, '', 'section'); r++;
   ['Ordre', 'Désignation', '', 'Ampleur (%)', 'Observations'].forEach((t, i) => ws.set(r, i, t, 'th')); ws.merge(r, 1, r, 2); r++;
   (b.lists.problemes || []).forEach((x, i) => { ws.set(r, 0, i + 1, 'tdc'); ws.set(r, 1, x.designation || '', 'td'); ws.set(r, 2, '', 'td'); ws.merge(r, 1, r, 2); ws.set(r, 3, x.ampleur || '', 'tdc'); ws.set(r, 4, x.obs || '', 'td'); r++; });
-  r += 2; ws.set(r, 0, CREDIT_DOC, 'note');
+  r += 2;
   /* feuille de données (permet de recharger le fichier) */
   const dd = wb.sheet('Données'); let q = dd.banner(ban, 700);
   dd.width(0, 36); dd.width(1, 90); dd.set(q, 0, 'MEMP-BILAN', 'bold'); dd.set(q, 1, 'Ne pas modifier cette feuille : elle permet de recharger ce fichier dans l\'Application CP.', 'note'); q++;

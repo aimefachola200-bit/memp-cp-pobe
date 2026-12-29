@@ -25,7 +25,7 @@ class Rendu {
   Y(t) { return this.PH - t; }
   page(taille) {
     this.c.nouvellePage(...taille);
-    const c = this.c; c.saveState(); c.setFillColor(hex('#667085')); c.setFont('Helvetica-Oblique', 6.5); c.drawCentredString(this.W / 2, 3.2 * mm, `Conception : ${APP.concepteur}`); c.restoreState();
+    const c = this.c; c.saveState(); c.setFillColor(hex('#667085')); c.setFont('Helvetica-Oblique', 6.5);  c.restoreState();
   }
   val(k) { if (this.vierge) return ''; const x = this.v[k]; if (x && typeof x === 'object') return ''; return x === null || x === undefined ? '' : String(x); }
   choix(k, option) {
@@ -545,7 +545,7 @@ export async function pdfRapport(D, doc, annee, v, { vierge = false, entete = {}
   else { R.page(A4); page1EM(R, doc, annee); R.page(A4); page2EM(R, doc); }
   pagesPersonnel(R, doc, 3);
   if (signe && !vierge) await pageAuthentification(R, pdf, signe, info);
-  pdf.setTitle(`${e.titre ? e.titre + ' – ' : ''}${info.titre} ${annee}`); pdf.setAuthor(APP.concepteur); pdf.setCreator(APP.full || APP.name);
+  pdf.setTitle(`${e.titre ? e.titre + ' – ' : ''}${info.titre} ${annee}`); pdf.setAuthor('MEMP — Bénin'); pdf.setCreator(APP.full || APP.name);
   return pdf.save();
 }
 /** Page d'authentification (fiche signée numériquement) : signature, cachet, code QR et empreinte, après le modèle officiel */

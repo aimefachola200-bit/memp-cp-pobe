@@ -368,7 +368,7 @@
     obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
     obj(2, '<< /Type /Pages /Count ' + np + ' /Kids [' + kids.join(' ') + '] >>');
     const d = new Date(), p2 = (x) => String(x).padStart(2, '0');
-    obj(3, '<< /Title ' + chainePdf(titre) + ' /Producer ' + chainePdf('Applications MEMP — Conception : Maître Aimé FACHOLA') + ' /CreationDate (D:' + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds()) + ') >>');
+    obj(3, '<< /Title ' + chainePdf(titre) + ' /Producer ' + chainePdf('Applications MEMP') + ' /CreationDate (D:' + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds()) + ') >>');
     r.pages.forEach((p, i) => {
       const id = 4 + i * 3, w = r.wpt.toFixed(2), h = r.hpt.toFixed(2);
       const jpg = octetsB64(p.jpeg.slice(p.jpeg.indexOf(',') + 1));
@@ -629,7 +629,7 @@
         + '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>';
       const racine = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>';
       const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
-      const core = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>' + xml(s.titre) + '</dc:title><dc:creator>Applications MEMP — Conception : Maître Aimé FACHOLA</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">' + now + '</dcterms:created></cp:coreProperties>';
+      const core = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>' + xml(s.titre) + '</dc:title><dc:creator>Applications MEMP</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">' + now + '</dcterms:created></cp:coreProperties>';
       return zip([['[Content_Types].xml', types], ['_rels/.rels', racine], ['docProps/core.xml', core], ['word/document.xml', corps], ['word/styles.xml', styles], ['word/_rels/document.xml.rels', rels],
         ...Wd.medias.map(([nom, data]) => ['word/media/' + nom, data])]);
     } finally { ifr.remove(); }

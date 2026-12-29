@@ -15,7 +15,7 @@ export async function newPdf({ title = '', subject = '', footer = 'Application C
   const P = globalThis.PDFLib;
   const doc = await P.PDFDocument.create();
   doc.setTitle(title); doc.setSubject(subject); doc.setAuthor('République du Bénin — Ministère des Enseignements Maternel et Primaire');
-  doc.setCreator('Application CP — MEMP · '+CREDIT); doc.setProducer('Application CP — MEMP (pdf-lib)'); doc.setCreationDate(new Date());
+  doc.setCreator('Application CP — MEMP'); doc.setProducer('Application CP — MEMP (pdf-lib)'); doc.setCreationDate(new Date());
   const font = await doc.embedFont(P.StandardFonts.Helvetica), bold = await doc.embedFont(P.StandardFonts.HelveticaBold);
   const banner = await doc.embedPng(await bannerBytes());
   return new Pdf(P, doc, font, bold, banner, footer, orientation);
@@ -180,7 +180,6 @@ class Pdf {
       const t = this.clean(`République du Bénin · MEMP · ${this.footerText} · Édité le ${new Date().toLocaleDateString('fr-FR')}`);
       pg.drawLine({ start: { x: this.M, y: this.M + 20 }, end: { x: pg.getWidth() - this.M, y: this.M + 20 }, thickness: 0.5, color: this.rgb(LINE) });
       pg.drawText(t, { x: this.M, y: this.M + 10, size: 7, font: this.font, color: this.rgb([0.35, 0.35, 0.35]) });
-      { const c = this.clean(CREDIT_DOC); pg.drawText(c, { x: pg.getWidth() - this.M - this.font.widthOfTextAtSize(c, 4.5), y: this.M, size: 4.5, font: this.font, color: this.rgb([0.78, 0.79, 0.81]) }); }
       const pn = `Page ${i + 1}/${pages.length}`; pg.drawText(pn, { x: pg.getWidth() - this.M - this.font.widthOfTextAtSize(pn, 7), y: this.M + 10, size: 7, font: this.font });
     });
     return this.doc.save();

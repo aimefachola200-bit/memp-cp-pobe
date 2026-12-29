@@ -160,7 +160,7 @@ class Rendu {
     if (this.mode === 'fiche') this.filigrane();
     if (rouvrir) this.cadre = this.y;
   }
-  concepteur() { const c = this.c; c.saveState(); c.setFillColor(hex('#667085')); c.setFont('Helvetica-Oblique', 6.5); c.drawCentredString(this.W / 2, 3.2 * mm, `Conception : ${APP.concepteur}`); c.restoreState(); }
+  concepteur() { const c = this.c; c.saveState(); c.setFillColor(hex('#667085')); c.setFont('Helvetica-Oblique', 6.5);  c.restoreState(); }
   filigrane() {
     const c = this.c; c.saveState(); c.setFillColor(hex('#C8C8C8')); c.setFillAlpha(0.35); c.setFont('Helvetica', 54);
     const a = (this.paysage ? 30 : 57) * Math.PI / 180, cx = this.W / 2, cy = this.Hp / 2;
@@ -510,7 +510,7 @@ export async function pdfFiche(D, typ, { eff, dyn, annee, vierge = false, guide 
     r.guideTexte = D.guide;
     r.dessiner(passe === 2 && guide);
     if (passe === 1) { total = r.pagesFiche; continue; }
-    doc.setTitle(`${schema.titre_court} – ${annee}`); doc.setAuthor(APP.concepteur); doc.setCreator(APP.full);
+    doc.setTitle(`${schema.titre_court} – ${annee}`); doc.setAuthor('MEMP — Bénin'); doc.setCreator(APP.full);
     return doc.save();
   }
 }
