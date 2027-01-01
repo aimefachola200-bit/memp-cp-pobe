@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Réparer la mise à jour</title>
+<style>body{font-family:system-ui,sans-serif;margin:0;padding:24px 16px;background:#f4f7f5;color:#1b2a22}main{max-width:520px;margin:auto;background:#fff;border-radius:12px;padding:20px;box-shadow:0 2px 12px rgba(0,0,0,.12)}h1{font-size:1.25rem;margin:0 0 10px;color:#006633}button,a.b{display:block;width:100%;box-sizing:border-box;text-align:center;font-size:1rem;padding:13px;border:0;border-radius:8px;background:#006633;color:#fff;text-decoration:none;margin-top:14px}p{line-height:1.45}#r{font-weight:600;margin-top:12px}</style></head>
+<body><main>
+<h1>Réparer la mise à jour de l'application</h1>
+<p>Si l'application reste sur une ancienne version, touchez le bouton : la copie ancienne gardée dans le téléphone est retirée et la dernière version est reprise depuis internet (connexion nécessaire).</p>
+<p><b>Vos données ne sont pas effacées.</b> Seule la copie des fichiers de l'application est renouvelée.</p>
+<button id="go" type="button">Réparer maintenant</button>
+<p id="r"></p>
+<a class="b" id="ouvrir" href="./" hidden>Ouvrir l'application</a>
+</main>
+<script>
+(function () {
+  var r = document.getElementById('r');
+  document.getElementById('go').onclick = function () {
+    r.textContent = 'Réparation en cours…';
+    var n = 0;
+    var p = Promise.resolve();
+    if ('serviceWorker' in navigator) p = navigator.serviceWorker.getRegistration('./').then(function (reg) { if (reg) { n++; return reg.unregister(); } }).catch(function () {});
+    p.then(function () { return window.caches ? caches.keys() : []; })
+      .then(function (ks) { return Promise.all(ks.map(function (k) { n++; return caches.delete(k); })); })
+      .then(function () {
+        r.textContent = 'Terminé (' + n + ' élément(s) renouvelé(s)). Ouverture de la dernière version…';
+        setTimeout(function () { location.replace('./?maj=' + Date.now()); }, 1200);
+      })
+      .catch(function () { r.textContent = 'Échec : fermez l\'application puis rouvrez-la depuis Chrome.'; document.getElementById('ouvrir').hidden = false; });
+  };
+})();
+</script></body></html>
