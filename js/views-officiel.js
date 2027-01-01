@@ -181,7 +181,12 @@ const nombre = (v) => { const x = parseFloat(String(v ?? '').replace(',', '.'));
 /** Agents du périmètre de l'utilisateur, avec les calculs de carrière */
 export async function personnelDuPerimetre(u) {
   const ecoles = new Map((await db.all('schools')).map(x => [x.id, x]));
-  return (await db.all('personnel')).map(p => avecZone(p, ecoles)).filter(p => u.role === 'ADMIN' || inScope(u, p) || (u.role === 'CCS' && p.codeCs === u.codeCs)).map(p => calculerFiche(p));
+  return (await db.all('personnel')).map(p => avecZone(p, ecoles)).filter(p => u.role === 'ADMIN' || inScope(u, p) || (u.role === 'CCS' && p.codeCs === u.codeCs)).map(p => {
+    const e = p.schoolId && ecoles.get(p.schoolId), prive = !!((e && /^priv/i.test(e.secteur || '')) || /^priv/i.test(p.statut || ''));
+    const f = calculerFiche(p);
+    // personnel du privé : pas de gestion de carrière ni de départ à la retraite (un directeur retraité de la fonction publique reste directeur de son école privée)
+    return prive ? { ...f, prive: true, retraite: null, retraiteAtteinte: false, alerteRetraite: false, retraiteTxt: '', restantTxt: '', ageRetraite: 0, retraiteRaison: 'personnel du privé' } : f;
+  });
 }
 /** Zone de l'agent : celle de son école (zone d'appartenance), sinon celle qui lui a été attribuée ; sans zone → « Personnel de la CS ». */
 export function avecZone(p, ecoles) {
@@ -213,10 +218,12 @@ async function personnel(ctx, vueInitiale) {
   const libG = (g) => g === 'cs' && mode === 'zone' ? LIB_CS : libGroupe(g, zonesRef, mode);
   const dansOnglet = (p) => onglet === 'tout' || cle(p) === onglet;
   async function draw() {
-    all = (await personnelDuPerimetre(u)).map(enrichir);
+    const tous = (await personnelDuPerimetre(u)).map(enrichir);
+    // public, carrière, retraite, effectifs : agents du public ; « Personnel du privé » : à part ; « Par section / cours » : tous
+    all = vue === 'prive' ? tous.filter(p => p.prive) : vue === 'cours' ? tous : tous.filter(p => !p.prive);
     const gs = [...new Set(all.map(cle))].sort(ordreGroupe);
     if (onglet !== 'tout' && !gs.includes(onglet)) onglet = 'tout';
-    vues.replaceChildren(...[['liste', '\uE01C Liste du personnel'], ['cours', '\uE040 Par section / cours'], ['carriere', '\uE016 Gestion de carrière'], ['retraite', '\uE020 Départs à la retraite'], ['stats', '\uE015 Effectifs']].map(([k, l]) => h('button', { class: 'tab' + (k === vue ? ' on' : ''), onclick: () => { vue = k; t = null; draw(); } }, l)));
+    vues.replaceChildren(...[['liste', '\uE01C Liste du personnel (public)'], ['cours', '\uE040 Par section / cours'], ['prive', '\uE01C Personnel du privé (hors carrière)'], ['carriere', '\uE016 Gestion de carrière'], ['retraite', '\uE020 Départs à la retraite'], ['stats', '\uE015 Effectifs']].map(([k, l]) => h('button', { class: 'tab' + (k === vue ? ' on' : ''), onclick: () => { vue = k; t = null; draw(); } }, l)));
     if (u.role !== 'CP') modes.replaceChildren(...[['arr', 'Par arrondissement'], ['zone', 'Par zone pédagogique']].map(([k, l]) => h('button', { class: 'tab' + (k === mode ? ' on' : ''), onclick: () => { mode = k; onglet = 'tout'; db.setting('groupe-mode', k); draw(); } }, l)));
     const ong = [['tout', mode === 'arr' ? 'Tous les arrondissements' : 'Toutes les zones'], ...gs.map(g => [g, libG(g)])];
     tabs.replaceChildren(...ong.map(([k, l]) => h('button', { class: 'tab' + (k === onglet ? ' on' : ''), onclick: () => { onglet = k; db.setting('personnel-onglet', k); draw(); } }, `${l} (${k === 'tout' ? all.length : all.filter(p => cle(p) === k).length})`)));
