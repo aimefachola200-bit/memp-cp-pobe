@@ -435,12 +435,13 @@ async function ecran(ctx) {
     const tdc = (x) => h('td', {}, x), rz = (l) => (l.e.zone ? ROMAIN[+l.e.zone] || l.e.zone : '—');
     const efface = (l, ks) => btn('Valeurs du fichier', async () => { for (const k of ks) if (ds.cep[l.e.k]) delete ds.cep[l.e.k][k]; await sauver(); draw(); });
     const rows = L.map((l, i) => h('tr', { style: (m28 ? l.tg !== S.tauxDe(ds, l.e.sect, l.e.zone)[0] || l.tf !== S.tauxDe(ds, l.e.sect, l.e.zone)[1] : l.cg !== l.cm2[0] || l.cf !== l.cm2[1]) ? { background: '#fffbe6' } : {} },
-      h('td', i + 1), h('td', { style: { textAlign: 'left' } }, l.e.nom), h('td', l.e.sect === 'pri' ? 'Privé' : 'Public'), h('td', rz(l)),
+      h('td', L.slice(0, i).filter(x => (x.e.sect === 'pri') === (l.e.sect === 'pri')).length + 1), h('td', { style: { textAlign: 'left' } }, l.e.nom), h('td', l.e.sect === 'pri' ? 'Privé' : 'Public'), h('td', rz(l)),
       ...(m28 ? [h('td', l.cm1[0] + ' / ' + l.cm1[1]), tdc(champ(l.e, 'tg', l.tg, S.tauxDe(ds, l.e.sect, l.e.zone)[0], '50px')), tdc(champ(l.e, 'tf', l.tf, S.tauxDe(ds, l.e.sect, l.e.zone)[1], '50px')), h('td', l.pg), h('td', l.pf), h('td', l.pg + l.pf), h('td', efface(l, ['tg', 'tf']))]
         : [h('td', l.cm2[0] + ' / ' + l.cm2[1]), tdc(champ(l.e, 'cg', l.cg, l.cm2[0])), tdc(champ(l.e, 'cf', l.cf, l.cm2[1])), h('td', l.cg + l.cf), h('td', efface(l, ['cg', 'cf']))])));
     const sous = (lib, Ls) => { const a = S.totalCep(Ls); return m28 ? lib + ' : ' + (a.pg + a.pf) + ' (' + a.pg + ' G / ' + a.pf + ' F)' : lib + ' : ' + (a.cg + a.cf) + ' (' + a.cg + ' G / ' + a.cf + ' F)'; };
     const tr = (lib, Ls, bold) => { const a = S.totalCep(Ls); return h('tr', { style: { fontWeight: 'bold', background: bold ? '#d9eadf' : '#eef6f1' } }, h('td', ''), h('td', { style: { textAlign: 'left' } }, lib), h('td', ''), h('td', ''),
       ...(m28 ? [h('td', a.m1g + ' / ' + a.m1f), h('td', S.fmtP(S.pct(a.pg, a.m1g))), h('td', S.fmtP(S.pct(a.pf, a.m1f))), h('td', a.pg), h('td', a.pf), h('td', a.pg + a.pf), h('td', '')] : [h('td', a.m2g + ' / ' + a.m2f), h('td', a.cg), h('td', a.cf), h('td', a.cg + a.cf), h('td', '')])); };
+    const entete = (lib, Ls) => h('tr', { style: { fontWeight: 'bold', background: '#cfe3f5' } }, h('td', { colspan: m28 ? 11 : 9, style: { textAlign: 'left' } }, lib + ' — ' + Ls.length + ' école(s)'));
     const cibles = ZPC ? [ZPC] : ST.zone === 'CS' ? [...S.zonesDe(ds)] : [ST.zone];
     const taux = (sect, lib) => { const td = S.tauxDe(ds, sect, cibles[0]);
       const g = h('input', { type: 'number', min: '0', max: '100', style: { width: '56px' }, value: td[0] }), f = h('input', { type: 'number', min: '0', max: '100', style: { width: '56px' }, value: td[1] });
@@ -457,7 +458,7 @@ async function ecran(ctx) {
       ...(m28 ? [taux('pub', 'Public'), taux('pri', 'Privé')] : []),
       barre(m28 ? 'cep28' : 'cep'), h('div', { class: 'tbl-wrap', style: { overflowX: 'auto' } }, h('table', { class: 'eff', style: { fontSize: '11px' } },
         h('thead', h('tr', ...(m28 ? ['N°', 'École', 'Secteur', 'Zone', 'CM1 (G / F)', 'Taux G %', 'Taux F %', 'CEP 2028 G', 'CEP 2028 F', 'Total', ''] : ['N°', 'École', 'Secteur', 'Zone', 'CM2 (G / F)', 'Candidats G', 'Candidats F', 'Total', '']).map(t_ => h('th', t_)))),
-        h('tbody', rows.length ? [...rows, pub.length && pri.length ? tr('Total public', pub) : null, pub.length && pri.length ? tr('Total privé', pri) : null, tr('TOTAL', L, true)] : h('tr', h('td', { colspan: 11 }, 'Aucune école avec des effectifs de CM1 ou de CM2 : importez le point des apprenants.'))))),
+        h('tbody', rows.length ? [...(pub.length ? [entete('ÉCOLES PUBLIQUES', pub), ...rows.filter((_, i) => L[i].e.sect !== 'pri'), tr('Total public', pub)] : []), ...(pri.length ? [entete('ÉCOLES PRIVÉES', pri), ...rows.filter((_, i) => L[i].e.sect === 'pri'), tr('Total privé', pri)] : []), tr('TOTAL GÉNÉRAL (public + privé)', L, true)] : h('tr', h('td', { colspan: 11 }, 'Aucune école avec des effectifs de CM1 ou de CM2 : importez le point des apprenants.'))))),
       tables([specCepZones(m28 ? 28 : 27)])];
   }
 
